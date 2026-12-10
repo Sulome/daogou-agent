@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>导购 Agent · 消费决策演示</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<div class="shell">
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">导</div>
+      <div class="brand-txt">
+        <strong>导购 Agent</strong>
+        <span>商品检索 · 信息理解 · 比较推荐 · 消费决策</span>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <div class="pill" id="modelPill"><i class="dot"></i><span id="modelName">连接中</span></div>
+      <button class="ghost api-btn" id="apiBtn" title="填自己的 API Key，模型决策器走你的账号">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 7a5 5 0 010 10H9a5 5 0 010-10h6z"/><circle cx="9" cy="12" r="1.6"/></svg>
+        <span class="lg">接入 API</span><span class="sm">API</span>
+      </button>
+      <button class="ghost" id="brainBtn" title="切换决策器">决策器：自动</button>
+      <button class="ghost" id="evalBtn" title="跑全部回归用例"><span class="lg">自测 <b id="evalN">12</b> 条</span><span class="sm">自测</span></button>
+      <button class="ghost" id="resetBtn" title="清空对话">重置</button>
+    </div>
+  </header>
+
+  <main class="stage">
+
+    <!-- 左：对话 -->
+    <section class="chat-col">
+      <div class="chat empty" id="chat">
+        <div class="intro" id="intro">
+          <h1>有话直说，<br>该查的时候它自己去查。</h1>
+          <p class="intro-sub">能聊、能问、能给建议；真要买东西时，价格和差评都去真实数据里查。本地演示库 30 件，加联网查到的真实在售。</p>
+          <div class="intro-grid">
+            <div class="intro-item"><b>01</b><span>自己判断这句是聊天还是要查商品</span></div>
+            <div class="intro-item"><b>02</b><span>价格一律走算价工具，不许心算</span></div>
+            <div class="intro-item"><b>03</b><span>推荐前必须看差评，必须交代风险</span></div>
+          </div>
+          <div class="intro-note">
+            <b>这套东西想证明什么</b>
+            <span>接入自己的 API Key 后，<em>对话决策器</em>会先判断你这句话是聊天还是要买东西：闲聊、问挑法、讲道理直接用模型答，不查库；要推荐、要比价才走真实 Function Calling 去查。没接 Key 时退回<em>规则决策器</em>——常见导购需求它 0 延迟 0 成本就能覆盖，绕弯子的说法再升级给模型；再兜不住就转<em>真实电商</em>查严选在售的货。所有决策器共用同一套工具、同一套校验、同一份运行轨迹，右上角可以随时切换并排比较。还有<em>录播</em>：把一次真实模型运行存下来离线重演，现场网络不稳时用它讲，界面上会明确标出不是实时请求。</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="composer">
+        <div class="chips" id="chips">
+          <button class="chip" data-q="想买个通勤用的降噪耳机，预算 800 以内">通勤降噪耳机 800 内</button>
+          <button class="chip" data-q="帮我配一套新手手冲咖啡的东西，两个人喝，预算 600">新手手冲套装 600</button>
+          <button class="chip" data-q="周末一个人露营过夜，装备预算 2000，要能装进背包">单人露营 2000</button>
+          <button class="chip" data-q="P21 和 P22 哪个更划算，我要买来看电影存片">P21 还是 P22</button>
+          <button class="chip" data-q="我最近老是睡不好，想买点能让我晚上安静点的东西，三百块左右吧">口语：睡不好求推荐</button>
+          <button class="chip live" data-q="想买个空气炸锅，三四百的，家里两个人用">真实电商：空气炸锅</button>
+          <button class="chip chat" data-chat="1" data-q="耳机到底该怎么挑？我主要在通勤地铁上用">聊天：耳机怎么挑</button>
+          <button class="chip chat" data-chat="1" data-q="预算五百，想给爸妈买个东西，你觉得买什么类型比较合适">聊天：送爸妈买什么</button>
+        </div>
+        <div class="input-row">
+          <textarea id="q" rows="1" placeholder="想买什么？拿不定主意也可以直接问" autocomplete="off"></textarea>
+          <button class="send" id="sendBtn" aria-label="发送">
+            <svg class="ico" viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M4 12h15"/><path d="M13 6l6 6-6 6"/></svg>
+          </button>
+        </div>
+        <div class="hint" id="hint">回车发送 · Shift+回车换行 · 默认自动：填了 Key 就走对话，没填就本地优先 · 右边可看每一步</div>
+      </div>
+    </section>
+
+    <!-- 右：槽位 + 轨迹 + 账目 + 自测，一张小票的样子 -->
+    <aside class="rail">
+
+      <div class="card slots">
+        <div class="card-h"><span>需求槽位</span> <span class="tag">实时解析</span></div>
+        <div class="slot-row"><span class="k">品类</span><span class="v" id="sCat">—</span></div>
+        <div class="slot-row"><span class="k">预算</span><span class="v" id="sBudget">—</span></div>
+        <div class="slot-row"><span class="k">用途</span><span class="v" id="sUse">—</span></div>
+        <div class="slot-row"><span class="k">在意</span><span class="v" id="sCare">—</span></div>
+      </div>
+
+      <div class="card trace">
+        <div class="card-h"><span>运行轨迹</span> <span class="tag" id="stepTag">0 步</span></div>
+        <div class="trace-body" id="traceBody">
+          <div class="trace-empty">发一句话，这里会出现它的每一步：调了什么工具、参数是什么、花了多久。</div>
+        </div>
+      </div>
+
+      <div class="card stats">
+        <div class="card-h"><span>本次会话</span> <span class="tag" id="runTag">0 次</span></div>
+        <div class="stat-grid">
+          <div class="stat"><b id="stTools">0</b><span>工具调用</span></div>
+          <div class="stat"><b id="stMs">0</b><span>毫秒</span></div>
+          <div class="stat"><b id="stCache">0</b><span>缓存命中</span></div>
+        </div>
+        <div class="stat-note" id="statNote">成本 = 模型轮次 × 上下文长度；上下文压过 3 轮工具结果后会自动摘要。</div>
+      </div>
+
+      <div class="card eval" id="evalCard">
+        <div class="card-h"><span>回归自测</span> <span class="tag" id="evalTag">13 条</span></div>
+        <div class="eval-body" id="evalBody"><div class="trace-empty">点「自测」，用真实工具链路跑一遍回归，看它在哪些话上会翻车。</div></div>
+      </div>
+
+    </aside>
+  </main>
+</div>
+
+<script src="data/catalog.js"></script>
+<script src="js/api-config.js"></script>
+<script src="js/api-panel.js"></script>
+<script src="js/live.js"></script>
+<script src="js/tools.js"></script>
+<script src="js/planner-rules.js"></script>
+<script src="js/planner-live.js"></script>
+<script src="js/planner-llm.js"></script>
+<script src="js/planner-chat.js"></script>
+<script src="js/llm-replay.js"></script>
+<script src="js/planner-replay.js"></script>
+<script src="js/agent.js"></script>
+<script src="js/eval-cases.js"></script>
+<script src="js/app.js"></script>
+<!-- 界面设计参考 unslop（Damir Sokolovsky，CC BY 4.0）：https://github.com/damir-sk/unslop -->
+</body>
+</html>

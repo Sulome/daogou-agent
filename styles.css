@@ -1,0 +1,477 @@
+/* ─────────────────────────────────────────────────────────────
+   导购 Agent · 视觉方向：纸、墨、一枚印章。
+   暖白纸面 + 黑墨正文 + 钢笔蓝作唯一强调色；右侧是一张「小票」，
+   用虚线撕口和等宽数字，把 Agent 干了什么原样打出来。
+   ───────────────────────────────────────────────────────────── */
+:root{
+  /* 纸面：暖白，带一点黄，不刺眼 */
+  --paper:#f7f4ec;
+  --paper-2:#f1ece1;
+  --card:#fffdf8;
+
+  /* 墨：三级文字角色，一根规则线 */
+  --ink:#221e18;
+  --ink-2:#544c40;
+  --ink-3:#6f6657;
+  --rule:#e3dccc;
+  --rule-2:#d2c8b4;
+
+  /* 强调色只用在一处：钢笔蓝。红绿只表示结果 */
+  --accent:#2f4d6b;
+  --accent-soft:rgba(47,77,107,.07);
+  --ok:#3f6b4c;
+  --bad:#a3442e;
+
+  --r-card:12px;
+  --r-ctrl:9px;
+  --mono:"SF Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --ease:cubic-bezier(.22,1,.36,1);
+}
+
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  background:var(--paper);
+  color:var(--ink);
+  font:14px/1.68 -apple-system,"PingFang SC","Hiragino Sans GB","Noto Sans SC","Microsoft YaHei",sans-serif;
+  line-break:strict;
+  -webkit-font-smoothing:antialiased;
+  text-rendering:optimizeLegibility;
+}
+button{font:inherit;cursor:pointer;border:0;background:none;color:inherit}
+code{font-family:var(--mono);font-variant-numeric:tabular-nums}
+b,strong{font-weight:600}
+::selection{background:rgba(47,77,107,.14)}
+
+/* 全站唯一的线性图标规格：16px、1.5 描边、跟文字同色 */
+.ico{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;flex:0 0 auto}
+
+.shell{height:100vh;display:flex;flex-direction:column;margin:0 auto;max-width:1440px}
+
+/* ── 顶栏 ───────────────────────────────────────────────── */
+.topbar{
+  flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:16px;
+  min-height:60px;padding:12px 28px;border-bottom:1px solid var(--rule);
+}
+.brand{display:flex;align-items:center;gap:10px;min-width:0}
+/* logo 是一枚扁平的方章，不是发光渐变块 */
+.logo{
+  width:30px;height:30px;border-radius:6px;display:grid;place-items:center;
+  border:1px solid var(--ink);color:var(--ink);
+  font-size:15px;font-weight:600;line-height:1;letter-spacing:0;
+}
+.brand-txt{display:flex;flex-direction:column;line-height:1.3;min-width:0}
+.brand-txt strong{font-size:15px;font-weight:600;letter-spacing:0}
+.brand-txt span{font-size:12px;color:var(--ink-3)}
+
+.topbar-right{display:flex;align-items:center;gap:8px;min-width:0}
+/* 状态是文字加一个点，不是发光的胶囊 */
+.pill{
+  display:inline-flex;align-items:center;gap:7px;height:30px;padding:0 10px;
+  font-size:12px;color:var(--ink-2);white-space:nowrap;flex:0 0 auto;
+  border:1px solid var(--rule);border-radius:var(--r-ctrl);background:var(--card);
+}
+.pill .dot{width:6px;height:6px;border-radius:50%;background:var(--ink-3);transition:background-color .16s var(--ease)}
+.pill.on .dot{background:var(--ok)}
+.pill.off .dot{background:var(--bad)}
+.ghost{
+  height:30px;padding:0 12px;font-size:12.5px;color:var(--ink-2);white-space:nowrap;flex:0 0 auto;
+  border:1px solid var(--rule);border-radius:var(--r-ctrl);
+  transition:color .16s var(--ease),border-color .16s var(--ease),background-color .16s var(--ease);
+}
+.ghost:hover{color:var(--ink);border-color:var(--rule-2);background:var(--card)}
+.ghost:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.ghost.on{color:var(--accent);border-color:rgba(47,77,107,.45);background:var(--accent-soft)}
+.ghost b{font-weight:600;font-variant-numeric:tabular-nums}
+.ghost .sm{display:none}
+
+/* ── 主体两栏 ───────────────────────────────────────────── */
+.stage{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 348px;min-height:0}
+.chat-col{display:flex;flex-direction:column;min-height:0;min-width:0}
+.chat{flex:1;display:flex;flex-direction:column;overflow-y:auto;padding:32px 36px 20px;scroll-behavior:smooth}
+/* 空态：开场块在可视区里居中，不留一条死白 */
+.intro{margin:auto 0;max-width:660px;animation:rise .4s var(--ease) both}
+.chat::-webkit-scrollbar{width:8px}
+.chat::-webkit-scrollbar-thumb{background:var(--rule-2);border-radius:4px;border:2px solid var(--paper)}
+.chat::-webkit-scrollbar-track{background:transparent}
+
+/* ── 开场 ───────────────────────────────────────────────── */
+.intro{max-width:660px;animation:rise .4s var(--ease) both}
+.intro h1{font-size:32px;line-height:1.45;font-weight:600;letter-spacing:-.01em;text-wrap:balance}
+.intro-sub{margin-top:12px;color:var(--ink-2);font-size:13.5px;max-width:480px}
+/* 三条约束摆成一张清单，不做三张一样的卡 */
+.intro-grid{margin-top:28px;border-top:1px solid var(--rule)}
+.intro-item{
+  display:grid;grid-template-columns:32px 1fr;gap:12px;align-items:baseline;
+  padding:12px 2px;border-bottom:1px solid var(--rule);
+}
+.intro-item b{font-family:var(--mono);font-size:11.5px;font-weight:400;color:var(--ink-3);font-variant-numeric:tabular-nums}
+.intro-item span{font-size:13.5px;color:var(--ink-2);line-height:1.6}
+
+/* 说明块：一句话的边注，不是高亮条 */
+.intro-note{margin-top:28px;padding-left:16px;border-left:1px solid var(--rule-2);max-width:600px}
+.intro-note b{display:block;font-size:12px;color:var(--ink-3);font-weight:500;margin-bottom:6px}
+.intro-note span{font-size:13px;line-height:1.95;color:var(--ink-2)}
+.intro-note em{font-style:normal;color:var(--ink);box-shadow:inset 0 -1px 0 var(--rule-2)}
+
+/* ── 消息 ───────────────────────────────────────────────── */
+.msg{display:flex;gap:12px;margin-bottom:24px;max-width:760px;animation:rise .3s var(--ease) both}
+.msg.user{justify-content:flex-end;margin-left:auto}
+.msg.user .bubble{
+  background:var(--paper-2);border:1px solid var(--rule);
+  padding:9px 14px;border-radius:10px 10px 3px 10px;max-width:78%;font-size:14px;color:var(--ink);
+}
+.msg.agent{width:100%}
+/* 回复不套框：商品卡自己就是纸面，正文直接排在纸上 */
+.msg.agent .av{
+  flex:0 0 24px;width:24px;height:24px;border-radius:5px;display:grid;place-items:center;
+  border:1px solid var(--rule-2);color:var(--ink-3);
+  font-size:11.5px;font-weight:600;line-height:1;margin-top:2px;
+}
+.msg.agent .bubble{flex:1;min-width:0;padding-top:1px}
+/* 对话模式下模型爱分段：保留换行，行距略收紧，读起来才像人说话 */
+.reply{font-size:14.5px;line-height:1.82;color:var(--ink);white-space:pre-wrap;word-break:break-word}
+.cards{display:grid;gap:10px;margin-top:16px}
+
+/* 等待：三个点只改透明度，慢一点，不跳 */
+.typing{display:flex;gap:5px;padding:6px 0}
+.typing i{width:5px;height:5px;border-radius:50%;background:var(--ink-3);animation:breathe 1.4s var(--ease) infinite}
+.typing i:nth-child(2){animation-delay:.16s}
+.typing i:nth-child(3){animation-delay:.32s}
+
+/* ── 商品卡 ─────────────────────────────────────────────── */
+.pcard{
+  border:1px solid var(--rule);border-radius:var(--r-card);background:var(--card);
+  padding:16px;transition:border-color .16s var(--ease);
+}
+.pcard:hover{border-color:var(--rule-2)}
+.pcard-h{display:flex;align-items:flex-start;gap:12px}
+/* 商品图是白底实拍图，给它一块纸白小方，像货架上的价签 */
+.pcard-ico{
+  flex:0 0 56px;width:56px;height:56px;border-radius:7px;display:grid;place-items:center;overflow:hidden;
+  background:#fff;border:1px solid var(--rule);
+  font-size:14px;color:var(--ink-3);font-weight:500;
+}
+.pcard-ico img{width:100%;height:100%;object-fit:cover;display:block}
+.pcard-title{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;padding-top:1px}
+.pcard-title strong{font-size:14.5px;font-weight:600;line-height:1.5;color:var(--ink)}
+.pcard-title span{font-size:11.5px;color:var(--ink-3)}
+.pcard-price{display:flex;align-items:baseline;gap:7px;white-space:nowrap;padding-top:2px}
+.cut{color:var(--ink);font-weight:600;font-size:17px;font-family:var(--mono);font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.was{color:var(--ink-3);font-size:11.5px;text-decoration:line-through;font-family:var(--mono)}
+.pcard-meta{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:11.5px;color:var(--ink-3);flex-wrap:wrap}
+.pcard-meta .rt{color:var(--ink-2);font-family:var(--mono);font-variant-numeric:tabular-nums}
+.pcard-meta .sep{color:var(--rule-2)}
+.stock-ok{color:var(--ok)}
+.stock-no{color:var(--bad)}
+/* 真实电商只留一处标记：正文里一枚细框字条 */
+.live-flag{color:var(--accent);border:1px solid rgba(47,77,107,.3);border-radius:4px;padding:0 5px;font-size:10.5px;line-height:1.6}
+.pcard.live{border-left:2px solid rgba(47,77,107,.35)}
+
+.why,.watch{margin-top:12px;padding-left:10px;font-size:13px;line-height:1.75}
+.why{border-left:1px solid var(--rule-2)}
+.watch{border-left:1px solid rgba(163,68,46,.35)}
+.why b,.watch b{display:block;font-size:11.5px;font-weight:500;margin-bottom:2px}
+.why b{color:var(--ink-3)}
+.watch b{color:var(--bad)}
+.why p{color:var(--ink-2)}
+.watch p{color:var(--ink-2)}
+
+.pc-more{margin-top:12px}
+.pc-more summary{
+  font-size:11.5px;color:var(--ink-3);cursor:pointer;list-style:none;
+  display:inline-flex;align-items:center;gap:6px;transition:color .16s var(--ease);
+}
+.pc-more summary::-webkit-details-marker{display:none}
+/* 折角箭头用两根边画，跟图标同一粗细 */
+.pc-more summary::before{
+  content:"";width:5px;height:5px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;
+  transform:rotate(45deg) translate(-1px,-1px);transition:transform .18s var(--ease);
+}
+.pc-more[open] summary::before{transform:rotate(-135deg) translate(-1px,-1px)}
+.pc-more summary:hover{color:var(--ink)}
+.params{margin-top:10px;padding-top:10px;border-top:1px solid var(--rule)}
+.pr-row{display:flex;justify-content:space-between;gap:16px;font-size:12px;padding:3px 0}
+.pr-row span{color:var(--ink-3);flex:0 0 auto}
+.pr-row b{font-weight:500;color:var(--ink-2);text-align:right}
+.pr-note{margin-top:6px;font-size:11px;color:var(--ink-3)}
+.pcard-link{display:inline-flex;align-items:center;gap:5px;margin-top:12px;font-size:11.5px;color:var(--accent);text-decoration:none;border-bottom:1px solid rgba(47,77,107,.25);padding-bottom:1px}
+.pcard-link:hover{border-bottom-color:var(--accent)}
+.pcard-link .arr{transition:transform .16s var(--ease)}
+.pcard-link:hover .arr{transform:translateX(2px)}
+
+/* 提示条：说明一类事，不抢戏 */
+.notice{margin:12px 0;padding:10px 12px;border-radius:8px;font-size:12.5px;line-height:1.7;border:1px solid var(--rule);background:var(--paper-2)}
+.notice.warn{border-color:rgba(163,68,46,.28);background:rgba(163,68,46,.045);color:#7c3325}
+.notice.ask{display:flex;gap:8px;flex-wrap:wrap;border-color:rgba(47,77,107,.28);background:var(--accent-soft)}
+.notice.ask b{color:var(--accent);flex:0 0 auto;font-weight:600}
+.notice.ask span{color:var(--ink-2)}
+.notice.info{border-color:var(--rule);color:var(--ink-2)}
+.notice.info b{color:var(--ink)}
+/* 小票签名：虚线 + 等宽小字 */
+.runfoot{
+  margin-top:14px;padding-top:10px;border-top:1px dashed var(--rule-2);
+  font-family:var(--mono);font-size:11px;color:var(--ink-3);font-variant-numeric:tabular-nums;
+}
+.err{margin-top:14px;padding:10px 12px;border:1px solid rgba(163,68,46,.3);border-radius:8px;background:rgba(163,68,46,.05);color:#7c3325;font-size:13px}
+
+/* ── 输入区 ─────────────────────────────────────────────── */
+.composer{flex:0 0 auto;border-top:1px solid var(--rule);padding:14px 36px 20px}
+.chips{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
+.chip{
+  height:28px;display:inline-flex;align-items:center;padding:0 10px;flex:0 0 auto;
+  font-size:11.5px;color:var(--ink-2);border:1px solid var(--rule);border-radius:6px;background:transparent;
+  white-space:nowrap;transition:color .16s var(--ease),border-color .16s var(--ease),background-color .16s var(--ease);
+}
+.chip:hover{color:var(--ink);border-color:var(--rule-2);background:var(--card)}
+.chip:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.chip.live{color:var(--accent);border-color:rgba(47,77,107,.35)}
+.chip.live:hover{background:var(--accent-soft)}
+.chip.chat{color:var(--ink-2);border-style:dashed}
+.chip.chat:hover{color:var(--ink);border-style:solid}
+.input-row{display:flex;gap:8px;align-items:flex-end}
+#q{
+  flex:1;min-height:48px;max-height:140px;background:var(--card);border:1px solid var(--rule);border-radius:var(--r-ctrl);
+  padding:13px 14px;color:var(--ink);font-size:14px;line-height:1.55;outline:none;resize:none;
+  font-family:inherit;overflow-y:auto;
+  transition:border-color .16s var(--ease),box-shadow .16s var(--ease);
+}
+#q::placeholder{color:var(--ink-3)}
+#q:focus{border-color:rgba(47,77,107,.5);box-shadow:0 0 0 3px var(--accent-soft)}
+.send{
+  flex:0 0 48px;height:48px;border-radius:var(--r-ctrl);display:grid;place-items:center;
+  background:var(--accent);color:#f7f4ec;
+  transition:background-color .16s var(--ease),transform .1s var(--ease);
+}
+.send:hover{background:#26405a}
+.send:active{transform:scale(.98)}
+.send:disabled{opacity:.35;cursor:not-allowed}
+.hint{margin-top:9px;font-size:11px;color:var(--ink-3)}
+
+/* ── 右栏：一张小票 ──────────────────────────────────────── */
+.rail{
+  display:flex;flex-direction:column;min-height:0;overflow-y:auto;
+  padding:24px 24px 20px;background:var(--paper-2);
+  border-left:1px dashed var(--rule-2);
+}
+.rail::-webkit-scrollbar{width:7px}
+.rail::-webkit-scrollbar-thumb{background:var(--rule-2);border-radius:4px}
+/* 卡片退成小票上的栏目：无框、无底色，只用一条分栏线 */
+.card{background:none;border:0;border-top:1px solid var(--rule);border-radius:0;padding:14px 0 0}
+.card:first-child{border-top:0;padding-top:0}
+.card + .card{margin-top:14px}
+.card-h{
+  display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:10px;
+  font-size:12px;color:var(--ink-2);font-weight:500;
+}
+.tag{
+  font-family:var(--mono);font-size:10.5px;color:var(--ink-3);font-weight:400;
+  padding:0;border:0;border-radius:0;font-variant-numeric:tabular-nums;
+}
+
+.slot-row{display:flex;justify-content:space-between;gap:12px;padding:5px 0;font-size:12.5px;border-bottom:1px solid var(--rule)}
+.slot-row:last-child{border-bottom:0;padding-bottom:0}
+.slot-row .k{color:var(--ink-3);flex:0 0 auto}
+.slot-row .v{color:var(--ink);text-align:right;font-weight:500;font-variant-numeric:tabular-nums}
+.slot-row .v.pop{animation:ink .4s var(--ease)}
+
+.trace{display:flex;flex-direction:column}
+/* 轨迹跟着整张小票一起滚，不在小票里再套一个滚动条——两层滚动最容易切掉一行 */
+.trace-body{display:flex;flex-direction:column}
+.trace-empty{font-size:12px;color:var(--ink-3);line-height:1.8}
+.tl{display:grid;grid-template-columns:16px minmax(0,1fr);gap:9px;padding:6px 0;animation:rise .26s var(--ease) both}
+.tl .ic{width:16px;height:16px;display:grid;place-items:center;margin-top:3px;color:var(--ink-3)}
+.tl .ic .ico{width:14px;height:14px;stroke-width:1.6}
+.tl-tool .ic{color:var(--ink-2)}
+.tl-guard .ic{color:var(--ok)}
+.tl-error .ic{color:var(--bad)}
+.tl-repair .ic{color:var(--bad)}
+.tl-body{min-width:0;display:flex;flex-direction:column;gap:2px}
+.tl .lb{font-size:12.5px;line-height:1.6;color:var(--ink)}
+.tl-cache .lb,.tl-compress .lb,.tl-guard .lb{color:var(--ink-2)}
+.tl-error .lb{color:var(--bad)}
+.tl code{font-size:10.5px;color:var(--accent);background:var(--accent-soft);padding:1px 5px;border-radius:4px;align-self:flex-start}
+.tl em{font-size:10.5px;color:var(--ink-3);font-style:normal;word-break:break-all;line-height:1.6}
+.tl .ms{font-size:10px;color:var(--ink-3);font-family:var(--mono);font-variant-numeric:tabular-nums}
+.tl .ms.zero{color:var(--ink-3)}
+.tl .ms.net{color:var(--accent)}
+.tl .sm{font-size:11px;color:var(--ink-3);line-height:1.6}
+.src-live{color:var(--accent);border:1px solid rgba(47,77,107,.3);border-radius:4px;padding:0 4px;font-size:10px;align-self:flex-start;margin-top:2px}
+
+.stats .stat-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0}
+.stat{display:flex;flex-direction:column;gap:1px;padding:2px 0}
+.stat + .stat{padding-left:12px;border-left:1px solid var(--rule)}
+.stat b{font-size:19px;font-weight:500;font-family:var(--mono);color:var(--ink);font-variant-numeric:tabular-nums;line-height:1.3}
+.stat span{font-size:10.5px;color:var(--ink-3)}
+.stat-note{margin-top:10px;font-size:10.5px;color:var(--ink-3);line-height:1.75}
+
+.eval{flex:0 0 auto}
+.eval .card-h .tag.ok{color:var(--ok)}
+.eval .card-h .tag.bad{color:var(--bad)}
+.eval-body{max-height:152px;overflow:auto;display:flex;flex-direction:column;padding-right:2px}
+.eval-body::-webkit-scrollbar{width:6px}
+.eval-body::-webkit-scrollbar-thumb{background:var(--rule-2);border-radius:3px}
+.ev-row{display:flex;align-items:flex-start;gap:8px;padding:8px 0;border-bottom:1px solid var(--rule);animation:rise .22s var(--ease) both}
+.ev-row:last-child{border-bottom:0}
+.ev-mark{flex:0 0 14px;display:grid;place-items:center;margin-top:3px;color:var(--ok)}
+.ev-mark .ico{width:12px;height:12px;stroke-width:2}
+.ev-row.bad .ev-mark{color:var(--bad)}
+.ev-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+/* 用例问题两行封顶，不截成半句看不懂的省略号 */
+.ev-q{font-size:11.5px;color:var(--ink-2);line-height:1.55;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ev-msg{font-size:11px;color:var(--ink-3);line-height:1.5}
+.ev-row.bad .ev-msg{color:#8a3a2a}
+.ev-ms{font-size:10.5px;color:var(--ink-3);flex:0 0 auto;font-family:var(--mono);font-variant-numeric:tabular-nums;padding-top:1px}
+
+/* 底部风险短标：细框字条，不做发光胶囊 */
+.signals{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.signals span{
+  font-size:11px;line-height:1.7;padding:0 6px;border-radius:4px;color:#7c3325;
+  background:rgba(163,68,46,.05);border:1px solid rgba(163,68,46,.22);
+}
+
+@keyframes breathe{0%,70%,100%{opacity:.25}35%{opacity:1}}
+@keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes ink{0%{color:var(--accent)}100%{color:var(--ink)}}
+
+@media (prefers-reduced-motion:reduce){
+  *{animation-duration:.01ms !important;transition-duration:.01ms !important}
+  .chat{scroll-behavior:auto}
+}
+
+/* ── 窄屏 ───────────────────────────────────────────────── */
+@media (max-width:1080px){
+  .shell{height:auto;min-height:100vh}
+  .stage{grid-template-columns:1fr}
+  /* 中等宽度先把副标题和状态胶囊收掉，别让顶栏挤成一条跑马灯 */
+  .brand-txt span{display:none}
+  .topbar-right .pill{display:none}
+  /* 窄屏不强行撑高，但空态仍居中，留白上下均分 */
+  .chat{min-height:0}
+  .rail{flex-direction:row;flex-wrap:wrap;gap:16px;border-left:0;border-top:1px dashed var(--rule-2);padding:20px 24px 24px}
+  .rail>.card{flex:1 1 240px;border-top:0;padding-top:0;margin-top:0}
+  .card+.card{margin-top:0}
+  .trace{flex:1 1 100%}
+}
+@media (max-width:680px){
+  /* 手机上台头分两行：牌子一行，按钮一行。挤在一行会把「接入 API」切掉半个 */
+  .topbar{min-height:54px;padding:9px 14px;gap:8px;flex-wrap:wrap;align-items:center}
+  .brand{gap:8px;flex:0 0 auto}
+  .brand-txt span{display:none}
+  .topbar-right{gap:6px;overflow-x:auto;scrollbar-width:none;flex:1 1 100%;justify-content:flex-start;padding-top:2px}
+  .topbar-right::-webkit-scrollbar{display:none}
+  .topbar-right .pill{display:none}
+  .ghost{padding:0 9px;font-size:11.5px}
+  .ghost .lg{display:none}
+  .ghost .sm{display:inline}
+  .chat{padding:20px 16px 14px}
+  .composer{padding:12px 16px 16px}
+  .intro h1{font-size:24px;line-height:1.5}
+  .intro-sub{font-size:13px}
+  /* 手机上「01/02/03」和下面那段说明说的是同一件事，先收掉，让输入框留在首屏 */
+  .intro-grid{display:none}
+  .intro-note{margin-top:18px}
+  .intro-item{grid-template-columns:26px 1fr;gap:10px}
+  .msg.user .bubble{max-width:86%}
+  .pcard{padding:14px}
+  .pcard-ico{flex:0 0 48px;width:48px;height:48px}
+  .rail{padding:16px}
+}
+
+/* ─────────────────────────────────────────────────────────────
+   接入 API：一张压在半透明纸上的小票
+   不用通用 modal 的原因：这个界面本来就在讲「小票」，对话框也做成小票，
+   撕口、虚线、等宽数字全部沿用；用户填完有一种「我刚签了一张单」的实感。
+   ───────────────────────────────────────────────────────────── */
+.ghost.api-btn{display:inline-flex;align-items:center;gap:6px;padding:0 11px}
+.ghost.api-btn .ico{width:14px;height:14px}
+
+.sheet-mask{
+  position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;
+  padding:24px;background:rgba(34,30,24,.28);
+  opacity:0;visibility:hidden;transition:opacity .18s var(--ease),visibility .18s;
+}
+.sheet-mask.open{opacity:1;visibility:visible}
+body.sheet-lock{overflow:hidden}
+
+.sheet{
+  width:min(560px,100%);max-height:calc(100vh - 48px);overflow:auto;
+  background:var(--card);border:1px solid var(--rule-2);border-radius:var(--r-card);
+  box-shadow:0 1px 0 rgba(255,255,255,.7) inset,0 18px 44px -18px rgba(34,30,24,.42);
+  transform:translateY(8px) scale(.995);transition:transform .2s var(--ease);
+}
+.sheet-mask.open .sheet{transform:none}
+
+.sheet-h{display:flex;align-items:flex-start;gap:16px;padding:24px 26px 18px;border-bottom:1px dashed var(--rule-2)}
+.sheet-h h2{font-size:19px;font-weight:600;letter-spacing:.2px;line-height:1.4}
+.sheet-sub{margin-top:6px;font-size:12.5px;line-height:1.75;color:var(--ink-3);max-width:42em}
+.sheet-x{
+  margin-left:auto;flex:0 0 auto;width:28px;height:28px;display:grid;place-items:center;
+  border:1px solid transparent;border-radius:var(--r-ctrl);color:var(--ink-3);
+  transition:color .16s var(--ease),border-color .16s var(--ease);
+}
+.sheet-x:hover{color:var(--ink);border-color:var(--rule)}
+.sheet-x .ico{width:14px;height:14px}
+
+.sheet-b{padding:20px 26px 6px;display:flex;flex-direction:column;gap:16px}
+.fld{display:flex;flex-direction:column;gap:6px}
+.fld>span{font-size:12px;font-weight:600;letter-spacing:.4px;color:var(--ink-2)}
+.fld em{font-style:normal;font-size:11.5px;line-height:1.7;color:var(--ink-3)}
+.fld input{
+  width:100%;height:40px;padding:0 12px;color:var(--ink);
+  font:13px/1 var(--mono);letter-spacing:.2px;
+  background:var(--paper);border:1px solid var(--rule);border-radius:var(--r-ctrl);
+  transition:border-color .16s var(--ease),background-color .16s var(--ease);
+}
+.fld input::placeholder{color:#b3aa97;font-family:var(--mono)}
+.fld input:focus{outline:0;border-color:rgba(47,77,107,.5);background:var(--card)}
+.fld-key{position:relative}
+.fld-key input{padding-right:64px}
+.fld-eye{
+  position:absolute;right:6px;top:50%;transform:translateY(-50%);
+  height:28px;padding:0 10px;font-size:11.5px;color:var(--ink-3);
+  border:1px solid var(--rule);border-radius:7px;background:var(--card);
+}
+.fld-eye:hover{color:var(--ink);border-color:var(--rule-2)}
+
+.fld-note{
+  display:flex;flex-direction:column;gap:3px;padding:12px 14px;
+  background:var(--accent-soft);border-left:2px solid rgba(47,77,107,.35);border-radius:0 var(--r-ctrl) var(--r-ctrl) 0;
+}
+.fld-note b{font-size:12px;font-weight:600;color:var(--accent)}
+.fld-note span{font-size:11.5px;line-height:1.75;color:var(--ink-2)}
+
+.sheet-f{
+  display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+  padding:16px 26px 22px;margin-top:14px;border-top:1px dashed var(--rule-2);
+}
+.sheet-stat{flex:1 1 180px;min-height:16px;font-size:11.5px;line-height:1.7;color:var(--ink-3)}
+.sheet-stat.ok{color:var(--ok)}
+.sheet-stat.bad{color:var(--bad)}
+.sheet-btns{display:flex;gap:8px;margin-left:auto}
+.sheet-btns .btn.primary{
+  height:34px;padding:0 16px;font-size:12.5px;border-radius:var(--r-ctrl);
+  background:var(--accent);color:#f7f4ec;font-weight:500;
+  transition:background-color .16s var(--ease);
+}
+.sheet-btns .btn.primary:hover{background:#26405a}
+.sheet-btns .ghost{height:34px;padding:0 13px}
+.sheet-btns button:disabled{opacity:.5;cursor:default}
+
+/* ── 窄屏 ── */
+@media (max-width:680px){
+  .sheet-mask{padding:12px;align-items:flex-end}
+  .sheet{width:100%;max-height:88vh;border-radius:var(--r-card) var(--r-card) 0 0}
+  .sheet-h{padding:20px 18px 14px}
+  .sheet-b{padding:16px 18px 4px}
+  .sheet-f{padding:14px 18px 18px}
+  .sheet-btns{width:100%}
+  .sheet-btns .btn{flex:1}
+}
+
+/* 正文里的就地操作按钮：长得像文字链接，但可点区域够大 */
+.linkbtn{
+  padding:0 2px;color:var(--accent);text-decoration:underline;
+  text-underline-offset:2px;text-decoration-thickness:1px;
+}
+.linkbtn:hover{color:#22394f}

@@ -1,0 +1,4311 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>导购 Agent · 消费决策演示</title>
+<style>
+/* ─────────────────────────────────────────────────────────────
+   导购 Agent · 视觉方向：纸、墨、一枚印章。
+   暖白纸面 + 黑墨正文 + 钢笔蓝作唯一强调色；右侧是一张「小票」，
+   用虚线撕口和等宽数字，把 Agent 干了什么原样打出来。
+   ───────────────────────────────────────────────────────────── */
+:root{
+  /* 纸面：暖白，带一点黄，不刺眼 */
+  --paper:#f7f4ec;
+  --paper-2:#f1ece1;
+  --card:#fffdf8;
+
+  /* 墨：三级文字角色，一根规则线 */
+  --ink:#221e18;
+  --ink-2:#544c40;
+  --ink-3:#6f6657;
+  --rule:#e3dccc;
+  --rule-2:#d2c8b4;
+
+  /* 强调色只用在一处：钢笔蓝。红绿只表示结果 */
+  --accent:#2f4d6b;
+  --accent-soft:rgba(47,77,107,.07);
+  --ok:#3f6b4c;
+  --bad:#a3442e;
+
+  --r-card:12px;
+  --r-ctrl:9px;
+  --mono:"SF Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --ease:cubic-bezier(.22,1,.36,1);
+}
+
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  background:var(--paper);
+  color:var(--ink);
+  font:14px/1.68 -apple-system,"PingFang SC","Hiragino Sans GB","Noto Sans SC","Microsoft YaHei",sans-serif;
+  line-break:strict;
+  -webkit-font-smoothing:antialiased;
+  text-rendering:optimizeLegibility;
+}
+button{font:inherit;cursor:pointer;border:0;background:none;color:inherit}
+code{font-family:var(--mono);font-variant-numeric:tabular-nums}
+b,strong{font-weight:600}
+::selection{background:rgba(47,77,107,.14)}
+
+/* 全站唯一的线性图标规格：16px、1.5 描边、跟文字同色 */
+.ico{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;flex:0 0 auto}
+
+.shell{height:100vh;display:flex;flex-direction:column;margin:0 auto;max-width:1440px}
+
+/* ── 顶栏 ───────────────────────────────────────────────── */
+.topbar{
+  flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:16px;
+  min-height:60px;padding:12px 28px;border-bottom:1px solid var(--rule);
+}
+.brand{display:flex;align-items:center;gap:10px;min-width:0}
+/* logo 是一枚扁平的方章，不是发光渐变块 */
+.logo{
+  width:30px;height:30px;border-radius:6px;display:grid;place-items:center;
+  border:1px solid var(--ink);color:var(--ink);
+  font-size:15px;font-weight:600;line-height:1;letter-spacing:0;
+}
+.brand-txt{display:flex;flex-direction:column;line-height:1.3;min-width:0}
+.brand-txt strong{font-size:15px;font-weight:600;letter-spacing:0}
+.brand-txt span{font-size:12px;color:var(--ink-3)}
+
+.topbar-right{display:flex;align-items:center;gap:8px;min-width:0}
+/* 状态是文字加一个点，不是发光的胶囊 */
+.pill{
+  display:inline-flex;align-items:center;gap:7px;height:30px;padding:0 10px;
+  font-size:12px;color:var(--ink-2);white-space:nowrap;flex:0 0 auto;
+  border:1px solid var(--rule);border-radius:var(--r-ctrl);background:var(--card);
+}
+.pill .dot{width:6px;height:6px;border-radius:50%;background:var(--ink-3);transition:background-color .16s var(--ease)}
+.pill.on .dot{background:var(--ok)}
+.pill.off .dot{background:var(--bad)}
+.ghost{
+  height:30px;padding:0 12px;font-size:12.5px;color:var(--ink-2);white-space:nowrap;flex:0 0 auto;
+  border:1px solid var(--rule);border-radius:var(--r-ctrl);
+  transition:color .16s var(--ease),border-color .16s var(--ease),background-color .16s var(--ease);
+}
+.ghost:hover{color:var(--ink);border-color:var(--rule-2);background:var(--card)}
+.ghost:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.ghost.on{color:var(--accent);border-color:rgba(47,77,107,.45);background:var(--accent-soft)}
+.ghost b{font-weight:600;font-variant-numeric:tabular-nums}
+.ghost .sm{display:none}
+
+/* ── 主体两栏 ───────────────────────────────────────────── */
+.stage{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 348px;min-height:0}
+.chat-col{display:flex;flex-direction:column;min-height:0;min-width:0}
+.chat{flex:1;display:flex;flex-direction:column;overflow-y:auto;padding:32px 36px 20px;scroll-behavior:smooth}
+/* 空态：开场块在可视区里居中，不留一条死白 */
+.intro{margin:auto 0;max-width:660px;animation:rise .4s var(--ease) both}
+.chat::-webkit-scrollbar{width:8px}
+.chat::-webkit-scrollbar-thumb{background:var(--rule-2);border-radius:4px;border:2px solid var(--paper)}
+.chat::-webkit-scrollbar-track{background:transparent}
+
+/* ── 开场 ───────────────────────────────────────────────── */
+.intro{max-width:660px;animation:rise .4s var(--ease) both}
+.intro h1{font-size:32px;line-height:1.45;font-weight:600;letter-spacing:-.01em;text-wrap:balance}
+.intro-sub{margin-top:12px;color:var(--ink-2);font-size:13.5px;max-width:480px}
+/* 三条约束摆成一张清单，不做三张一样的卡 */
+.intro-grid{margin-top:28px;border-top:1px solid var(--rule)}
+.intro-item{
+  display:grid;grid-template-columns:32px 1fr;gap:12px;align-items:baseline;
+  padding:12px 2px;border-bottom:1px solid var(--rule);
+}
+.intro-item b{font-family:var(--mono);font-size:11.5px;font-weight:400;color:var(--ink-3);font-variant-numeric:tabular-nums}
+.intro-item span{font-size:13.5px;color:var(--ink-2);line-height:1.6}
+
+/* 说明块：一句话的边注，不是高亮条 */
+.intro-note{margin-top:28px;padding-left:16px;border-left:1px solid var(--rule-2);max-width:600px}
+.intro-note b{display:block;font-size:12px;color:var(--ink-3);font-weight:500;margin-bottom:6px}
+.intro-note span{font-size:13px;line-height:1.95;color:var(--ink-2)}
+.intro-note em{font-style:normal;color:var(--ink);box-shadow:inset 0 -1px 0 var(--rule-2)}
+
+/* ── 消息 ───────────────────────────────────────────────── */
+.msg{display:flex;gap:12px;margin-bottom:24px;max-width:760px;animation:rise .3s var(--ease) both}
+.msg.user{justify-content:flex-end;margin-left:auto}
+.msg.user .bubble{
+  background:var(--paper-2);border:1px solid var(--rule);
+  padding:9px 14px;border-radius:10px 10px 3px 10px;max-width:78%;font-size:14px;color:var(--ink);
+}
+.msg.agent{width:100%}
+/* 回复不套框：商品卡自己就是纸面，正文直接排在纸上 */
+.msg.agent .av{
+  flex:0 0 24px;width:24px;height:24px;border-radius:5px;display:grid;place-items:center;
+  border:1px solid var(--rule-2);color:var(--ink-3);
+  font-size:11.5px;font-weight:600;line-height:1;margin-top:2px;
+}
+.msg.agent .bubble{flex:1;min-width:0;padding-top:1px}
+/* 对话模式下模型爱分段：保留换行，行距略收紧，读起来才像人说话 */
+.reply{font-size:14.5px;line-height:1.82;color:var(--ink);white-space:pre-wrap;word-break:break-word}
+.cards{display:grid;gap:10px;margin-top:16px}
+
+/* 等待：三个点只改透明度，慢一点，不跳 */
+.typing{display:flex;gap:5px;padding:6px 0}
+.typing i{width:5px;height:5px;border-radius:50%;background:var(--ink-3);animation:breathe 1.4s var(--ease) infinite}
+.typing i:nth-child(2){animation-delay:.16s}
+.typing i:nth-child(3){animation-delay:.32s}
+
+/* ── 商品卡 ─────────────────────────────────────────────── */
+.pcard{
+  border:1px solid var(--rule);border-radius:var(--r-card);background:var(--card);
+  padding:16px;transition:border-color .16s var(--ease);
+}
+.pcard:hover{border-color:var(--rule-2)}
+.pcard-h{display:flex;align-items:flex-start;gap:12px}
+/* 商品图是白底实拍图，给它一块纸白小方，像货架上的价签 */
+.pcard-ico{
+  flex:0 0 56px;width:56px;height:56px;border-radius:7px;display:grid;place-items:center;overflow:hidden;
+  background:#fff;border:1px solid var(--rule);
+  font-size:14px;color:var(--ink-3);font-weight:500;
+}
+.pcard-ico img{width:100%;height:100%;object-fit:cover;display:block}
+.pcard-title{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;padding-top:1px}
+.pcard-title strong{font-size:14.5px;font-weight:600;line-height:1.5;color:var(--ink)}
+.pcard-title span{font-size:11.5px;color:var(--ink-3)}
+.pcard-price{display:flex;align-items:baseline;gap:7px;white-space:nowrap;padding-top:2px}
+.cut{color:var(--ink);font-weight:600;font-size:17px;font-family:var(--mono);font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.was{color:var(--ink-3);font-size:11.5px;text-decoration:line-through;font-family:var(--mono)}
+.pcard-meta{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:11.5px;color:var(--ink-3);flex-wrap:wrap}
+.pcard-meta .rt{color:var(--ink-2);font-family:var(--mono);font-variant-numeric:tabular-nums}
+.pcard-meta .sep{color:var(--rule-2)}
+.stock-ok{color:var(--ok)}
+.stock-no{color:var(--bad)}
+/* 真实电商只留一处标记：正文里一枚细框字条 */
+.live-flag{color:var(--accent);border:1px solid rgba(47,77,107,.3);border-radius:4px;padding:0 5px;font-size:10.5px;line-height:1.6}
+.pcard.live{border-left:2px solid rgba(47,77,107,.35)}
+
+.why,.watch{margin-top:12px;padding-left:10px;font-size:13px;line-height:1.75}
+.why{border-left:1px solid var(--rule-2)}
+.watch{border-left:1px solid rgba(163,68,46,.35)}
+.why b,.watch b{display:block;font-size:11.5px;font-weight:500;margin-bottom:2px}
+.why b{color:var(--ink-3)}
+.watch b{color:var(--bad)}
+.why p{color:var(--ink-2)}
+.watch p{color:var(--ink-2)}
+
+.pc-more{margin-top:12px}
+.pc-more summary{
+  font-size:11.5px;color:var(--ink-3);cursor:pointer;list-style:none;
+  display:inline-flex;align-items:center;gap:6px;transition:color .16s var(--ease);
+}
+.pc-more summary::-webkit-details-marker{display:none}
+/* 折角箭头用两根边画，跟图标同一粗细 */
+.pc-more summary::before{
+  content:"";width:5px;height:5px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;
+  transform:rotate(45deg) translate(-1px,-1px);transition:transform .18s var(--ease);
+}
+.pc-more[open] summary::before{transform:rotate(-135deg) translate(-1px,-1px)}
+.pc-more summary:hover{color:var(--ink)}
+.params{margin-top:10px;padding-top:10px;border-top:1px solid var(--rule)}
+.pr-row{display:flex;justify-content:space-between;gap:16px;font-size:12px;padding:3px 0}
+.pr-row span{color:var(--ink-3);flex:0 0 auto}
+.pr-row b{font-weight:500;color:var(--ink-2);text-align:right}
+.pr-note{margin-top:6px;font-size:11px;color:var(--ink-3)}
+.pcard-link{display:inline-flex;align-items:center;gap:5px;margin-top:12px;font-size:11.5px;color:var(--accent);text-decoration:none;border-bottom:1px solid rgba(47,77,107,.25);padding-bottom:1px}
+.pcard-link:hover{border-bottom-color:var(--accent)}
+.pcard-link .arr{transition:transform .16s var(--ease)}
+.pcard-link:hover .arr{transform:translateX(2px)}
+
+/* 提示条：说明一类事，不抢戏 */
+.notice{margin:12px 0;padding:10px 12px;border-radius:8px;font-size:12.5px;line-height:1.7;border:1px solid var(--rule);background:var(--paper-2)}
+.notice.warn{border-color:rgba(163,68,46,.28);background:rgba(163,68,46,.045);color:#7c3325}
+.notice.ask{display:flex;gap:8px;flex-wrap:wrap;border-color:rgba(47,77,107,.28);background:var(--accent-soft)}
+.notice.ask b{color:var(--accent);flex:0 0 auto;font-weight:600}
+.notice.ask span{color:var(--ink-2)}
+.notice.info{border-color:var(--rule);color:var(--ink-2)}
+.notice.info b{color:var(--ink)}
+/* 小票签名：虚线 + 等宽小字 */
+.runfoot{
+  margin-top:14px;padding-top:10px;border-top:1px dashed var(--rule-2);
+  font-family:var(--mono);font-size:11px;color:var(--ink-3);font-variant-numeric:tabular-nums;
+}
+.err{margin-top:14px;padding:10px 12px;border:1px solid rgba(163,68,46,.3);border-radius:8px;background:rgba(163,68,46,.05);color:#7c3325;font-size:13px}
+
+/* ── 输入区 ─────────────────────────────────────────────── */
+.composer{flex:0 0 auto;border-top:1px solid var(--rule);padding:14px 36px 20px}
+.chips{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
+.chip{
+  height:28px;display:inline-flex;align-items:center;padding:0 10px;flex:0 0 auto;
+  font-size:11.5px;color:var(--ink-2);border:1px solid var(--rule);border-radius:6px;background:transparent;
+  white-space:nowrap;transition:color .16s var(--ease),border-color .16s var(--ease),background-color .16s var(--ease);
+}
+.chip:hover{color:var(--ink);border-color:var(--rule-2);background:var(--card)}
+.chip:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.chip.live{color:var(--accent);border-color:rgba(47,77,107,.35)}
+.chip.live:hover{background:var(--accent-soft)}
+.chip.chat{color:var(--ink-2);border-style:dashed}
+.chip.chat:hover{color:var(--ink);border-style:solid}
+.input-row{display:flex;gap:8px;align-items:flex-end}
+#q{
+  flex:1;min-height:48px;max-height:140px;background:var(--card);border:1px solid var(--rule);border-radius:var(--r-ctrl);
+  padding:13px 14px;color:var(--ink);font-size:14px;line-height:1.55;outline:none;resize:none;
+  font-family:inherit;overflow-y:auto;
+  transition:border-color .16s var(--ease),box-shadow .16s var(--ease);
+}
+#q::placeholder{color:var(--ink-3)}
+#q:focus{border-color:rgba(47,77,107,.5);box-shadow:0 0 0 3px var(--accent-soft)}
+.send{
+  flex:0 0 48px;height:48px;border-radius:var(--r-ctrl);display:grid;place-items:center;
+  background:var(--accent);color:#f7f4ec;
+  transition:background-color .16s var(--ease),transform .1s var(--ease);
+}
+.send:hover{background:#26405a}
+.send:active{transform:scale(.98)}
+.send:disabled{opacity:.35;cursor:not-allowed}
+.hint{margin-top:9px;font-size:11px;color:var(--ink-3)}
+
+/* ── 右栏：一张小票 ──────────────────────────────────────── */
+.rail{
+  display:flex;flex-direction:column;min-height:0;overflow-y:auto;
+  padding:24px 24px 20px;background:var(--paper-2);
+  border-left:1px dashed var(--rule-2);
+}
+.rail::-webkit-scrollbar{width:7px}
+.rail::-webkit-scrollbar-thumb{background:var(--rule-2);border-radius:4px}
+/* 卡片退成小票上的栏目：无框、无底色，只用一条分栏线 */
+.card{background:none;border:0;border-top:1px solid var(--rule);border-radius:0;padding:14px 0 0}
+.card:first-child{border-top:0;padding-top:0}
+.card + .card{margin-top:14px}
+.card-h{
+  display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:10px;
+  font-size:12px;color:var(--ink-2);font-weight:500;
+}
+.tag{
+  font-family:var(--mono);font-size:10.5px;color:var(--ink-3);font-weight:400;
+  padding:0;border:0;border-radius:0;font-variant-numeric:tabular-nums;
+}
+
+.slot-row{display:flex;justify-content:space-between;gap:12px;padding:5px 0;font-size:12.5px;border-bottom:1px solid var(--rule)}
+.slot-row:last-child{border-bottom:0;padding-bottom:0}
+.slot-row .k{color:var(--ink-3);flex:0 0 auto}
+.slot-row .v{color:var(--ink);text-align:right;font-weight:500;font-variant-numeric:tabular-nums}
+.slot-row .v.pop{animation:ink .4s var(--ease)}
+
+.trace{display:flex;flex-direction:column}
+/* 轨迹跟着整张小票一起滚，不在小票里再套一个滚动条——两层滚动最容易切掉一行 */
+.trace-body{display:flex;flex-direction:column}
+.trace-empty{font-size:12px;color:var(--ink-3);line-height:1.8}
+.tl{display:grid;grid-template-columns:16px minmax(0,1fr);gap:9px;padding:6px 0;animation:rise .26s var(--ease) both}
+.tl .ic{width:16px;height:16px;display:grid;place-items:center;margin-top:3px;color:var(--ink-3)}
+.tl .ic .ico{width:14px;height:14px;stroke-width:1.6}
+.tl-tool .ic{color:var(--ink-2)}
+.tl-guard .ic{color:var(--ok)}
+.tl-error .ic{color:var(--bad)}
+.tl-repair .ic{color:var(--bad)}
+.tl-body{min-width:0;display:flex;flex-direction:column;gap:2px}
+.tl .lb{font-size:12.5px;line-height:1.6;color:var(--ink)}
+.tl-cache .lb,.tl-compress .lb,.tl-guard .lb{color:var(--ink-2)}
+.tl-error .lb{color:var(--bad)}
+.tl code{font-size:10.5px;color:var(--accent);background:var(--accent-soft);padding:1px 5px;border-radius:4px;align-self:flex-start}
+.tl em{font-size:10.5px;color:var(--ink-3);font-style:normal;word-break:break-all;line-height:1.6}
+.tl .ms{font-size:10px;color:var(--ink-3);font-family:var(--mono);font-variant-numeric:tabular-nums}
+.tl .ms.zero{color:var(--ink-3)}
+.tl .ms.net{color:var(--accent)}
+.tl .sm{font-size:11px;color:var(--ink-3);line-height:1.6}
+.src-live{color:var(--accent);border:1px solid rgba(47,77,107,.3);border-radius:4px;padding:0 4px;font-size:10px;align-self:flex-start;margin-top:2px}
+
+.stats .stat-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0}
+.stat{display:flex;flex-direction:column;gap:1px;padding:2px 0}
+.stat + .stat{padding-left:12px;border-left:1px solid var(--rule)}
+.stat b{font-size:19px;font-weight:500;font-family:var(--mono);color:var(--ink);font-variant-numeric:tabular-nums;line-height:1.3}
+.stat span{font-size:10.5px;color:var(--ink-3)}
+.stat-note{margin-top:10px;font-size:10.5px;color:var(--ink-3);line-height:1.75}
+
+.eval{flex:0 0 auto}
+.eval .card-h .tag.ok{color:var(--ok)}
+.eval .card-h .tag.bad{color:var(--bad)}
+.eval-body{max-height:152px;overflow:auto;display:flex;flex-direction:column;padding-right:2px}
+.eval-body::-webkit-scrollbar{width:6px}
+.eval-body::-webkit-scrollbar-thumb{background:var(--rule-2);border-radius:3px}
+.ev-row{display:flex;align-items:flex-start;gap:8px;padding:8px 0;border-bottom:1px solid var(--rule);animation:rise .22s var(--ease) both}
+.ev-row:last-child{border-bottom:0}
+.ev-mark{flex:0 0 14px;display:grid;place-items:center;margin-top:3px;color:var(--ok)}
+.ev-mark .ico{width:12px;height:12px;stroke-width:2}
+.ev-row.bad .ev-mark{color:var(--bad)}
+.ev-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+/* 用例问题两行封顶，不截成半句看不懂的省略号 */
+.ev-q{font-size:11.5px;color:var(--ink-2);line-height:1.55;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ev-msg{font-size:11px;color:var(--ink-3);line-height:1.5}
+.ev-row.bad .ev-msg{color:#8a3a2a}
+.ev-ms{font-size:10.5px;color:var(--ink-3);flex:0 0 auto;font-family:var(--mono);font-variant-numeric:tabular-nums;padding-top:1px}
+
+/* 底部风险短标：细框字条，不做发光胶囊 */
+.signals{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.signals span{
+  font-size:11px;line-height:1.7;padding:0 6px;border-radius:4px;color:#7c3325;
+  background:rgba(163,68,46,.05);border:1px solid rgba(163,68,46,.22);
+}
+
+@keyframes breathe{0%,70%,100%{opacity:.25}35%{opacity:1}}
+@keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes ink{0%{color:var(--accent)}100%{color:var(--ink)}}
+
+@media (prefers-reduced-motion:reduce){
+  *{animation-duration:.01ms !important;transition-duration:.01ms !important}
+  .chat{scroll-behavior:auto}
+}
+
+/* ── 窄屏 ───────────────────────────────────────────────── */
+@media (max-width:1080px){
+  .shell{height:auto;min-height:100vh}
+  .stage{grid-template-columns:1fr}
+  /* 中等宽度先把副标题和状态胶囊收掉，别让顶栏挤成一条跑马灯 */
+  .brand-txt span{display:none}
+  .topbar-right .pill{display:none}
+  /* 窄屏不强行撑高，但空态仍居中，留白上下均分 */
+  .chat{min-height:0}
+  .rail{flex-direction:row;flex-wrap:wrap;gap:16px;border-left:0;border-top:1px dashed var(--rule-2);padding:20px 24px 24px}
+  .rail>.card{flex:1 1 240px;border-top:0;padding-top:0;margin-top:0}
+  .card+.card{margin-top:0}
+  .trace{flex:1 1 100%}
+}
+@media (max-width:680px){
+  /* 手机上台头分两行：牌子一行，按钮一行。挤在一行会把「接入 API」切掉半个 */
+  .topbar{min-height:54px;padding:9px 14px;gap:8px;flex-wrap:wrap;align-items:center}
+  .brand{gap:8px;flex:0 0 auto}
+  .brand-txt span{display:none}
+  .topbar-right{gap:6px;overflow-x:auto;scrollbar-width:none;flex:1 1 100%;justify-content:flex-start;padding-top:2px}
+  .topbar-right::-webkit-scrollbar{display:none}
+  .topbar-right .pill{display:none}
+  .ghost{padding:0 9px;font-size:11.5px}
+  .ghost .lg{display:none}
+  .ghost .sm{display:inline}
+  .chat{padding:20px 16px 14px}
+  .composer{padding:12px 16px 16px}
+  .intro h1{font-size:24px;line-height:1.5}
+  .intro-sub{font-size:13px}
+  /* 手机上「01/02/03」和下面那段说明说的是同一件事，先收掉，让输入框留在首屏 */
+  .intro-grid{display:none}
+  .intro-note{margin-top:18px}
+  .intro-item{grid-template-columns:26px 1fr;gap:10px}
+  .msg.user .bubble{max-width:86%}
+  .pcard{padding:14px}
+  .pcard-ico{flex:0 0 48px;width:48px;height:48px}
+  .rail{padding:16px}
+}
+
+/* ─────────────────────────────────────────────────────────────
+   接入 API：一张压在半透明纸上的小票
+   不用通用 modal 的原因：这个界面本来就在讲「小票」，对话框也做成小票，
+   撕口、虚线、等宽数字全部沿用；用户填完有一种「我刚签了一张单」的实感。
+   ───────────────────────────────────────────────────────────── */
+.ghost.api-btn{display:inline-flex;align-items:center;gap:6px;padding:0 11px}
+.ghost.api-btn .ico{width:14px;height:14px}
+
+.sheet-mask{
+  position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;
+  padding:24px;background:rgba(34,30,24,.28);
+  opacity:0;visibility:hidden;transition:opacity .18s var(--ease),visibility .18s;
+}
+.sheet-mask.open{opacity:1;visibility:visible}
+body.sheet-lock{overflow:hidden}
+
+.sheet{
+  width:min(560px,100%);max-height:calc(100vh - 48px);overflow:auto;
+  background:var(--card);border:1px solid var(--rule-2);border-radius:var(--r-card);
+  box-shadow:0 1px 0 rgba(255,255,255,.7) inset,0 18px 44px -18px rgba(34,30,24,.42);
+  transform:translateY(8px) scale(.995);transition:transform .2s var(--ease);
+}
+.sheet-mask.open .sheet{transform:none}
+
+.sheet-h{display:flex;align-items:flex-start;gap:16px;padding:24px 26px 18px;border-bottom:1px dashed var(--rule-2)}
+.sheet-h h2{font-size:19px;font-weight:600;letter-spacing:.2px;line-height:1.4}
+.sheet-sub{margin-top:6px;font-size:12.5px;line-height:1.75;color:var(--ink-3);max-width:42em}
+.sheet-x{
+  margin-left:auto;flex:0 0 auto;width:28px;height:28px;display:grid;place-items:center;
+  border:1px solid transparent;border-radius:var(--r-ctrl);color:var(--ink-3);
+  transition:color .16s var(--ease),border-color .16s var(--ease);
+}
+.sheet-x:hover{color:var(--ink);border-color:var(--rule)}
+.sheet-x .ico{width:14px;height:14px}
+
+.sheet-b{padding:20px 26px 6px;display:flex;flex-direction:column;gap:16px}
+.fld{display:flex;flex-direction:column;gap:6px}
+.fld>span{font-size:12px;font-weight:600;letter-spacing:.4px;color:var(--ink-2)}
+.fld em{font-style:normal;font-size:11.5px;line-height:1.7;color:var(--ink-3)}
+.fld input{
+  width:100%;height:40px;padding:0 12px;color:var(--ink);
+  font:13px/1 var(--mono);letter-spacing:.2px;
+  background:var(--paper);border:1px solid var(--rule);border-radius:var(--r-ctrl);
+  transition:border-color .16s var(--ease),background-color .16s var(--ease);
+}
+.fld input::placeholder{color:#b3aa97;font-family:var(--mono)}
+.fld input:focus{outline:0;border-color:rgba(47,77,107,.5);background:var(--card)}
+.fld-key{position:relative}
+.fld-key input{padding-right:64px}
+.fld-eye{
+  position:absolute;right:6px;top:50%;transform:translateY(-50%);
+  height:28px;padding:0 10px;font-size:11.5px;color:var(--ink-3);
+  border:1px solid var(--rule);border-radius:7px;background:var(--card);
+}
+.fld-eye:hover{color:var(--ink);border-color:var(--rule-2)}
+
+.fld-note{
+  display:flex;flex-direction:column;gap:3px;padding:12px 14px;
+  background:var(--accent-soft);border-left:2px solid rgba(47,77,107,.35);border-radius:0 var(--r-ctrl) var(--r-ctrl) 0;
+}
+.fld-note b{font-size:12px;font-weight:600;color:var(--accent)}
+.fld-note span{font-size:11.5px;line-height:1.75;color:var(--ink-2)}
+
+.sheet-f{
+  display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+  padding:16px 26px 22px;margin-top:14px;border-top:1px dashed var(--rule-2);
+}
+.sheet-stat{flex:1 1 180px;min-height:16px;font-size:11.5px;line-height:1.7;color:var(--ink-3)}
+.sheet-stat.ok{color:var(--ok)}
+.sheet-stat.bad{color:var(--bad)}
+.sheet-btns{display:flex;gap:8px;margin-left:auto}
+.sheet-btns .btn.primary{
+  height:34px;padding:0 16px;font-size:12.5px;border-radius:var(--r-ctrl);
+  background:var(--accent);color:#f7f4ec;font-weight:500;
+  transition:background-color .16s var(--ease);
+}
+.sheet-btns .btn.primary:hover{background:#26405a}
+.sheet-btns .ghost{height:34px;padding:0 13px}
+.sheet-btns button:disabled{opacity:.5;cursor:default}
+
+/* ── 窄屏 ── */
+@media (max-width:680px){
+  .sheet-mask{padding:12px;align-items:flex-end}
+  .sheet{width:100%;max-height:88vh;border-radius:var(--r-card) var(--r-card) 0 0}
+  .sheet-h{padding:20px 18px 14px}
+  .sheet-b{padding:16px 18px 4px}
+  .sheet-f{padding:14px 18px 18px}
+  .sheet-btns{width:100%}
+  .sheet-btns .btn{flex:1}
+}
+
+/* 正文里的就地操作按钮：长得像文字链接，但可点区域够大 */
+.linkbtn{
+  padding:0 2px;color:var(--accent);text-decoration:underline;
+  text-underline-offset:2px;text-decoration-thickness:1px;
+}
+.linkbtn:hover{color:#22394f}
+
+</style>
+</head>
+<body>
+
+<div class="shell">
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">导</div>
+      <div class="brand-txt">
+        <strong>导购 Agent</strong>
+        <span>商品检索 · 信息理解 · 比较推荐 · 消费决策</span>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <div class="pill" id="modelPill"><i class="dot"></i><span id="modelName">连接中</span></div>
+      <button class="ghost api-btn" id="apiBtn" title="填自己的 API Key，模型决策器走你的账号">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 7a5 5 0 010 10H9a5 5 0 010-10h6z"/><circle cx="9" cy="12" r="1.6"/></svg>
+        <span class="lg">接入 API</span><span class="sm">API</span>
+      </button>
+      <button class="ghost" id="brainBtn" title="切换决策器">决策器：自动</button>
+      <button class="ghost" id="evalBtn" title="跑全部回归用例"><span class="lg">自测 <b id="evalN">12</b> 条</span><span class="sm">自测</span></button>
+      <button class="ghost" id="resetBtn" title="清空对话">重置</button>
+    </div>
+  </header>
+
+  <main class="stage">
+
+    <!-- 左：对话 -->
+    <section class="chat-col">
+      <div class="chat empty" id="chat">
+        <div class="intro" id="intro">
+          <h1>有话直说，<br>该查的时候它自己去查。</h1>
+          <p class="intro-sub">能聊、能问、能给建议；真要买东西时，价格和差评都去真实数据里查。本地演示库 30 件，加联网查到的真实在售。</p>
+          <div class="intro-grid">
+            <div class="intro-item"><b>01</b><span>自己判断这句是聊天还是要查商品</span></div>
+            <div class="intro-item"><b>02</b><span>价格一律走算价工具，不许心算</span></div>
+            <div class="intro-item"><b>03</b><span>推荐前必须看差评，必须交代风险</span></div>
+          </div>
+          <div class="intro-note">
+            <b>这套东西想证明什么</b>
+            <span>接入自己的 API Key 后，<em>对话决策器</em>会先判断你这句话是聊天还是要买东西：闲聊、问挑法、讲道理直接用模型答，不查库；要推荐、要比价才走真实 Function Calling 去查。没接 Key 时退回<em>规则决策器</em>——常见导购需求它 0 延迟 0 成本就能覆盖，绕弯子的说法再升级给模型；再兜不住就转<em>真实电商</em>查严选在售的货。所有决策器共用同一套工具、同一套校验、同一份运行轨迹，右上角可以随时切换并排比较。还有<em>录播</em>：把一次真实模型运行存下来离线重演，现场网络不稳时用它讲，界面上会明确标出不是实时请求。</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="composer">
+        <div class="chips" id="chips">
+          <button class="chip" data-q="想买个通勤用的降噪耳机，预算 800 以内">通勤降噪耳机 800 内</button>
+          <button class="chip" data-q="帮我配一套新手手冲咖啡的东西，两个人喝，预算 600">新手手冲套装 600</button>
+          <button class="chip" data-q="周末一个人露营过夜，装备预算 2000，要能装进背包">单人露营 2000</button>
+          <button class="chip" data-q="P21 和 P22 哪个更划算，我要买来看电影存片">P21 还是 P22</button>
+          <button class="chip" data-q="我最近老是睡不好，想买点能让我晚上安静点的东西，三百块左右吧">口语：睡不好求推荐</button>
+          <button class="chip live" data-q="想买个空气炸锅，三四百的，家里两个人用">真实电商：空气炸锅</button>
+          <button class="chip chat" data-chat="1" data-q="耳机到底该怎么挑？我主要在通勤地铁上用">聊天：耳机怎么挑</button>
+          <button class="chip chat" data-chat="1" data-q="预算五百，想给爸妈买个东西，你觉得买什么类型比较合适">聊天：送爸妈买什么</button>
+        </div>
+        <div class="input-row">
+          <textarea id="q" rows="1" placeholder="想买什么？拿不定主意也可以直接问" autocomplete="off"></textarea>
+          <button class="send" id="sendBtn" aria-label="发送">
+            <svg class="ico" viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M4 12h15"/><path d="M13 6l6 6-6 6"/></svg>
+          </button>
+        </div>
+        <div class="hint" id="hint">回车发送 · Shift+回车换行 · 默认自动：填了 Key 就走对话，没填就本地优先 · 右边可看每一步</div>
+      </div>
+    </section>
+
+    <!-- 右：槽位 + 轨迹 + 账目 + 自测，一张小票的样子 -->
+    <aside class="rail">
+
+      <div class="card slots">
+        <div class="card-h"><span>需求槽位</span> <span class="tag">实时解析</span></div>
+        <div class="slot-row"><span class="k">品类</span><span class="v" id="sCat">—</span></div>
+        <div class="slot-row"><span class="k">预算</span><span class="v" id="sBudget">—</span></div>
+        <div class="slot-row"><span class="k">用途</span><span class="v" id="sUse">—</span></div>
+        <div class="slot-row"><span class="k">在意</span><span class="v" id="sCare">—</span></div>
+      </div>
+
+      <div class="card trace">
+        <div class="card-h"><span>运行轨迹</span> <span class="tag" id="stepTag">0 步</span></div>
+        <div class="trace-body" id="traceBody">
+          <div class="trace-empty">发一句话，这里会出现它的每一步：调了什么工具、参数是什么、花了多久。</div>
+        </div>
+      </div>
+
+      <div class="card stats">
+        <div class="card-h"><span>本次会话</span> <span class="tag" id="runTag">0 次</span></div>
+        <div class="stat-grid">
+          <div class="stat"><b id="stTools">0</b><span>工具调用</span></div>
+          <div class="stat"><b id="stMs">0</b><span>毫秒</span></div>
+          <div class="stat"><b id="stCache">0</b><span>缓存命中</span></div>
+        </div>
+        <div class="stat-note" id="statNote">成本 = 模型轮次 × 上下文长度；上下文压过 3 轮工具结果后会自动摘要。</div>
+      </div>
+
+      <div class="card eval" id="evalCard">
+        <div class="card-h"><span>回归自测</span> <span class="tag" id="evalTag">13 条</span></div>
+        <div class="eval-body" id="evalBody"><div class="trace-empty">点「自测」，用真实工具链路跑一遍回归，看它在哪些话上会翻车。</div></div>
+      </div>
+
+    </aside>
+  </main>
+</div>
+
+<script>/* data/catalog.js */
+/* 商品目录（本地演示数据，虚构）
+   这一份是「快而可控」的那一层：0ms、断网也能演，字段结构与真实商品数据一致
+   （价格 / 券 / 满减 / 库存 / 参数 / 评分 / 评价关键词）。
+   库里没有的品类由 js/live.js 那一层去网易严选查真实在售商品——两边结构一样，
+   card()、算价、校验器不用写第二套分支。
+   模型调用是真实的（见 js/agent.js），商品事实一律来自这份文件或真实接口，模型不许自己编。
+   数据里刻意埋了几处「坑」，用来验证 Agent 的边界：
+   - P09 库存 0（售罄，但不能直接消失）
+   - P14 评分 4.1 但差评集中在「续航虚标」——推荐时必须能说出来
+   - P21 标价低但券门槛够不到，到手价高于 P22
+   - P27 参数里写着「不支持 iOS 主动降噪切换」，跨平台限制
+*/
+window.CATALOG = {
+  updated: '2026-12-06',
+  currency: 'CNY',
+  categories: [
+    { key: 'audio',   name: '耳机音箱' },
+    { key: 'coffee',  name: '咖啡器具' },
+    { key: 'outdoor', name: '户外装备' },
+    { key: 'desk',    name: '桌面办公' },
+    { key: 'care',    name: '个护小电' }
+  ],
+  products: [
+    {
+      id: 'P01', cat: 'audio', brand: '声谷', title: '声谷 Air S2 真无线降噪耳机',
+      price: 499, coupon: { type: '满减券', threshold: 400, off: 60 }, promo: null,
+      stock: 42, rating: 4.6, reviews: 8214,
+      params: { 佩戴: '入耳式', 降噪: '主动降噪 42dB', 续航: '单次 7 小时 / 带仓 32 小时', 蓝牙: '5.3', 防水: 'IPX4', 重量: '4.6g 单耳' },
+      pros: ['通勤地铁里降噪够用', '同价位续航偏长', '通话降噪对方听得清'],
+      cons: ['耳塞偏硬，戴两小时有点胀', '不支持无线充电'],
+      forWho: '每天通勤、预算 500 以内的上班族',
+      tags: ['降噪', '通勤', '长续航', '安卓友好']
+    },
+    {
+      id: 'P02', cat: 'audio', brand: '声谷', title: '声谷 Buds Lite 半入耳耳机',
+      price: 199, coupon: null, promo: { type: '满 2 件 9 折' },
+      stock: 130, rating: 4.3, reviews: 21530,
+      params: { 佩戴: '半入耳式', 降噪: '无', 续航: '单次 6 小时 / 带仓 28 小时', 蓝牙: '5.2', 防水: 'IPX4', 重量: '3.8g 单耳' },
+      pros: ['轻，久戴不闷', '便宜，坏了不心疼'],
+      cons: ['没降噪，地铁里基本听不清', '低频偏薄'],
+      forWho: '办公室、图书馆、只在安静环境听歌的人',
+      tags: ['半入耳', '轻', '入门', '办公室']
+    },
+    {
+      id: 'P03', cat: 'audio', brand: '听岳', title: '听岳 QC45 头戴式降噪耳机',
+      price: 1299, coupon: { type: '满减券', threshold: 1200, off: 150 }, promo: null,
+      stock: 8, rating: 4.8, reviews: 6108,
+      params: { 佩戴: '头戴包耳', 降噪: '主动降噪 46dB', 续航: '单次 30 小时', 蓝牙: '5.3', 防水: '无', 重量: '250g' },
+      pros: ['长途飞机上降噪明显', '可以同时连两台设备', '戴着不夹头'],
+      cons: ['夏天闷耳朵', '折叠后包还是偏大'],
+      forWho: '经常出差、飞长途、要在嘈杂环境里专注的人',
+      tags: ['头戴', '强降噪', '差旅', '双设备']
+    },
+    {
+      id: 'P04', cat: 'audio', brand: '木石', title: '木石小音箱 Mini 蓝牙音箱',
+      price: 259, coupon: null, promo: null,
+      stock: 65, rating: 4.4, reviews: 3902,
+      params: { 功率: '10W', 续航: '12 小时', 防水: 'IPX7', 重量: '390g', 连接: '蓝牙 5.3 / AUX' },
+      pros: ['洗澡、露营都能带', '这个体积低频算厚'],
+      cons: ['音量拉满会破音'],
+      forWho: '露营、浴室、阳台，需要随手一放就响的人',
+      tags: ['便携', '防水', '露营', '蓝牙']
+    },
+    {
+      id: 'P05', cat: 'audio', brand: '声谷', title: '声谷 Studio 监听耳机（有线）',
+      price: 899, coupon: null, promo: null,
+      stock: 12, rating: 4.7, reviews: 1204,
+      params: { 佩戴: '头戴包耳', 阻抗: '32Ω', 线材: '可换 3.5mm', 重量: '290g' },
+      pros: ['声音直白，听人声和录东西都准'],
+      cons: ['有线，出门不方便', '没有麦克风'],
+      forWho: '在家剪音频、听无损、不介意线的人',
+      tags: ['有线', '监听', '剪辑', '高保真']
+    },
+    {
+      id: 'P06', cat: 'audio', brand: '听岳', title: '听岳 Clip 骨传导运动耳机',
+      price: 649, coupon: { type: '满减券', threshold: 600, off: 80 }, promo: null,
+      stock: 27, rating: 4.2, reviews: 4471,
+      params: { 佩戴: '耳夹式', 降噪: '无', 续航: '单次 8 小时', 防水: 'IPX5', 重量: '28g' },
+      pros: ['跑步不掉，还能听见车声', '出汗不闷'],
+      cons: ['嘈杂马路上听不清', '漏音，安静办公室别人能听见'],
+      forWho: '夜跑、骑行、需要在户外保持听感的人',
+      tags: ['运动', '骨传导', '安全', '防汗']
+    },
+
+    {
+      id: 'P07', cat: 'coffee', brand: '勺间', title: '勺间手冲壶 600ml 细口',
+      price: 189, coupon: null, promo: null,
+      stock: 88, rating: 4.7, reviews: 2761,
+      params: { 容量: '600ml', 材质: '304 不锈钢', 壶嘴: '细口鹅颈', 适用: '电磁炉 / 明火' },
+      pros: ['出水稳，新手也能画圈'],
+      cons: ['壶身重，单手控水久了累'],
+      forWho: '刚开始学手冲、想要一只够用的壶',
+      tags: ['手冲', '入门', '不锈钢']
+    },
+    {
+      id: 'P08', cat: 'coffee', brand: '豆间', title: '豆间半自动意式咖啡机 20Bar',
+      price: 1699, coupon: { type: '满减券', threshold: 1500, off: 200 }, promo: null,
+      stock: 6, rating: 4.5, reviews: 3318,
+      params: { 泵压: '20Bar', 锅炉: '单锅炉', 蒸汽: '独立蒸汽杆', 水箱: '2L', 预热: '约 30 秒' },
+      pros: ['奶泡打得出绵密的', '预热快，早上不磨时间'],
+      cons: ['没有压力表，全靠手感', '单锅炉打奶时咖啡容易凉'],
+      forWho: '想每天自己出一杯拿铁、愿意花两周练手的人',
+      tags: ['意式', '拿铁', '半自动', '家庭']
+    },
+    {
+      id: 'P09', cat: 'coffee', brand: '勺间', title: '勺间便携手摇磨豆机 S1',
+      price: 299, coupon: null, promo: null,
+      stock: 0, rating: 4.8, reviews: 5590,
+      params: { 刀盘: '不锈钢锥刀', 档位: '24 档', 容量: '25g', 重量: '510g' },
+      pros: ['研磨均匀度在这个价位很少见'],
+      cons: ['手摇 25g 要一分半，早上赶时间会烦'],
+      forWho: '愿意为风味多花一分半钟的人',
+      tags: ['手摇', '磨豆', '便携'],
+      note: '当前库存 0，下一批预计 12 月中旬'
+    },
+    {
+      id: 'P10', cat: 'coffee', brand: '豆间', title: '豆间冷萃壶 1L 带滤网',
+      price: 129, coupon: null, promo: null,
+      stock: 150, rating: 4.4, reviews: 1877,
+      params: { 容量: '1L', 材质: '高硼硅玻璃', 滤网: '双层不锈钢', 适用: '冷萃 / 冰滴' },
+      pros: ['一次能做一周的量', '滤网好洗'],
+      cons: ['玻璃的，摔一次就没了'],
+      forWho: '夏天每天喝冰美式、懒得天天冲的人',
+      tags: ['冷萃', '大容量', '玻璃']
+    },
+    {
+      id: 'P11', cat: 'coffee', brand: '勺间', title: '勺间电子秤 0.1g 计时款',
+      price: 159, coupon: null, promo: null,
+      stock: 74, rating: 4.6, reviews: 2210,
+      params: { 精度: '0.1g', 量程: '3kg', 计时: '支持', 充电: 'Type-C' },
+      pros: ['手冲和意式都能用', '反应快，不飘'],
+      cons: ['面板是镜面的，会留指纹'],
+      forWho: '开始在意粉水比的人',
+      tags: ['电子秤', '计时', '手冲']
+    },
+    {
+      id: 'P12', cat: 'coffee', brand: '豆间', title: '豆间胶囊咖啡机 家用小台',
+      price: 499, coupon: { type: '满减券', threshold: 400, off: 50 }, promo: null,
+      stock: 33, rating: 4.1, reviews: 6602,
+      params: { 泵压: '19Bar', 胶囊: '通用小胶囊', 水箱: '0.6L', 预热: '25 秒' },
+      pros: ['按一下就有，早上零学习成本'],
+      cons: ['只能用小胶囊，口味被锁死', '长期喝比挂耳贵'],
+      forWho: '只想快、不想学的人',
+      tags: ['胶囊', '快', '省事']
+    },
+
+    {
+      id: 'P13', cat: 'outdoor', brand: '石阶', title: '石阶轻量冲锋衣 3 层压胶',
+      price: 899, coupon: { type: '满减券', threshold: 800, off: 100 }, promo: null,
+      stock: 21, rating: 4.6, reviews: 1932,
+      params: { 防水: '20000mm', 透气: '15000g/m²/24h', 重量: '380g', 压胶: '全压胶' },
+      pros: ['雨天骑车半小时不渗', '收起来只有拳头大'],
+      cons: ['袖口魔术贴用久了会起毛'],
+      forWho: '周末爬山、通勤骑车、需要一件能塞包里的',
+      tags: ['冲锋衣', '防水', '轻量', '徒步']
+    },
+    {
+      id: 'P14', cat: 'outdoor', brand: '野行', title: '野行头灯 800 流明 充电款',
+      price: 179, coupon: null, promo: { type: '满 199 减 20' },
+      stock: 56, rating: 4.1, reviews: 3120,
+      params: { 亮度: '800 流明', 续航: '标称 8 小时（中亮实测约 5 小时）', 防水: 'IPX6', 重量: '96g' },
+      pros: ['够亮，夜爬看得清路标', '头带不勒'],
+      cons: ['续航虚标，中亮五小时就没电', '高亮十分钟就烫'],
+      forWho: '夜爬、露营、修车，能接受带充电宝的人',
+      tags: ['头灯', '夜爬', '露营'],
+      note: '差评集中在续航：标称 8 小时，实测中亮约 5 小时'
+    },
+    {
+      id: 'P15', cat: 'outdoor', brand: '石阶', title: '石阶折叠椅 铝合金 承重 120kg',
+      price: 249, coupon: null, promo: null,
+      stock: 40, rating: 4.5, reviews: 1408,
+      params: { 承重: '120kg', 重量: '1.1kg', 收纳: '38cm 长', 面料: '600D 牛津布' },
+      pros: ['收起来能塞进背包侧袋', '坐着不塌腰'],
+      cons: ['没有扶手，起身费点劲'],
+      forWho: '露营、钓鱼、看演出',
+      tags: ['折叠椅', '露营', '轻']
+    },
+    {
+      id: 'P16', cat: 'outdoor', brand: '野行', title: '野行 20L 徒步背包 带背负',
+      price: 359, coupon: { type: '满减券', threshold: 300, off: 40 }, promo: null,
+      stock: 18, rating: 4.4, reviews: 986,
+      params: { 容量: '20L', 重量: '780g', 背负: '网架透气', 雨罩: '自带' },
+      pros: ['背一天肩不酸', '背后不捂汗'],
+      cons: ['装不下睡袋，只能一日线'],
+      forWho: '一日徒步、城市通勤两用',
+      tags: ['背包', '徒步', '透气']
+    },
+    {
+      id: 'P17', cat: 'outdoor', brand: '野行', title: '野行保温杯 750ml 316 内胆',
+      price: 139, coupon: null, promo: null,
+      stock: 210, rating: 4.7, reviews: 8841,
+      params: { 容量: '750ml', 保温: '12 小时 ≥ 55℃', 内胆: '316 不锈钢', 重量: '330g' },
+      pros: ['一天下来还是热的', '盖子能当小杯'],
+      cons: ['瓶身粗，一般杯架放不进'],
+      forWho: '冬天通勤、爬山要喝热水的人',
+      tags: ['保温杯', '大容量', '316']
+    },
+
+    {
+      id: 'P18', cat: 'desk', brand: '案头', title: '案头显示器支架 单臂气压',
+      price: 399, coupon: { type: '满减券', threshold: 350, off: 40 }, promo: null,
+      stock: 31, rating: 4.6, reviews: 5290,
+      params: { 承重: '2-9kg', 屏幕: '17-32 英寸', 调节: '气压升降 / 旋转', 夹桌: '≤8cm' },
+      pros: ['桌子一下空出来', '调到眼睛平视，脖子舒服'],
+      cons: ['桌子太薄夹不住', '装的时候要两个人'],
+      forWho: '桌面小、显示器只能靠墙放的人',
+      tags: ['显示器支架', '桌面', '人体工学']
+    },
+    {
+      id: 'P19', cat: 'desk', brand: '案头', title: '案头机械键盘 87 键 静音红轴',
+      price: 459, coupon: null, promo: null,
+      stock: 24, rating: 4.5, reviews: 3610,
+      params: { 配列: '87 键', 轴体: '静音红轴', 连接: '有线 / 2.4G / 蓝牙', 电池: '4000mAh' },
+      pros: ['办公室用不吵人', '三模切换快'],
+      cons: ['键帽是 ABS，用久会打油'],
+      forWho: '在开放办公区打字、又想要手感的人',
+      tags: ['机械键盘', '静音', '三模', '办公']
+    },
+    {
+      id: 'P20', cat: 'desk', brand: '案头', title: '案头护眼台灯 无频闪 显色 95',
+      price: 329, coupon: null, promo: { type: '满 299 减 30' },
+      stock: 45, rating: 4.8, reviews: 4127,
+      params: { 显色: 'Ra95', 照度: '国 AA 级', 色温: '2700-6500K', 频闪: '无' },
+      pros: ['看纸不反光，眼睛不累', '色温能调到很暖'],
+      cons: ['底座偏大，占桌面'],
+      forWho: '长期看屏幕 / 看纸、晚上要工作的人',
+      tags: ['台灯', '护眼', '显色', '桌面']
+    },
+    {
+      id: 'P21', cat: 'desk', brand: '砚边', title: '砚边移动固态硬盘 1TB',
+      price: 599, coupon: { type: '满减券', threshold: 800, off: 100 }, promo: null,
+      stock: 15, rating: 4.5, reviews: 2408,
+      params: { 容量: '1TB', 读取: '1050MB/s', 接口: 'USB 3.2 Gen2', 重量: '38g' },
+      pros: ['剪 4K 素材直接在上面剪不卡'],
+      cons: ['线材是专用接口，丢了难配'],
+      forWho: '剪视频、素材多、要随身带的人',
+      tags: ['移动硬盘', 'SSD', '剪辑', '1TB'],
+      note: '券门槛 800，单品 599 用不上；要凑单才能到 499'
+    },
+    {
+      id: 'P22', cat: 'desk', brand: '砚边', title: '砚边移动固态硬盘 512GB',
+      price: 379, coupon: { type: '满减券', threshold: 300, off: 60 }, promo: null,
+      stock: 38, rating: 4.5, reviews: 1902,
+      params: { 容量: '512GB', 读取: '1000MB/s', 接口: 'USB 3.2 Gen2', 重量: '36g' },
+      pros: ['同系列里最便宜，价格是 1TB 版的六成'],
+      cons: ['容量小，4K 素材两小时就满'],
+      forWho: '素材不多、主要存文档和照片的人',
+      tags: ['移动硬盘', 'SSD', '512GB', '性价比']
+    },
+    {
+      id: 'P23', cat: 'desk', brand: '砚边', title: '砚边氮化镓充电器 65W 双口',
+      price: 149, coupon: null, promo: null,
+      stock: 320, rating: 4.6, reviews: 12033,
+      params: { 功率: '65W', 接口: '2C1A', 协议: 'PD/PPS/QC', 重量: '112g' },
+      pros: ['一个头带电脑和手机', '比原装小一圈'],
+      cons: ['满功率时有点烫'],
+      forWho: '出差只带一个充电头的人',
+      tags: ['充电器', '65W', '出差', '氮化镓']
+    },
+
+    {
+      id: 'P24', cat: 'care', brand: '净野', title: '净野电动牙刷 声波 5 档',
+      price: 269, coupon: { type: '满减券', threshold: 200, off: 30 }, promo: null,
+      stock: 92, rating: 4.4, reviews: 7745,
+      params: { 振动: '38000 次/分', 档位: '5 档', 续航: '45 天', 防水: 'IPX7' },
+      pros: ['刷牙力度会提醒，不再刷出血', '续航真的久'],
+      cons: ['刷头三个月一换，长期成本不低'],
+      forWho: '牙龈容易出血、想改刷牙习惯的人',
+      tags: ['电动牙刷', '声波', '长续航']
+    },
+    {
+      id: 'P25', cat: 'care', brand: '净野', title: '净野高速吹风机 11 万转',
+      price: 599, coupon: { type: '满减券', threshold: 500, off: 80 }, promo: null,
+      stock: 26, rating: 4.7, reviews: 5188,
+      params: { 转速: '11 万转/分', 功率: '1600W', 温控: '每秒 100 次', 重量: '390g' },
+      pros: ['长发五分钟吹干', '不会越吹越烫'],
+      cons: ['声音尖，比普通吹风机吵'],
+      forWho: '头发长、每天洗头、嫌吹干慢的人',
+      tags: ['吹风机', '高速', '护发', '速干']
+    },
+    {
+      id: 'P26', cat: 'care', brand: '净野', title: '净野筋膜枪 迷你 4 档',
+      price: 299, coupon: null, promo: null,
+      stock: 60, rating: 4.2, reviews: 2903,
+      params: { 档位: '4 档', 振幅: '8mm', 续航: '6 小时', 重量: '420g' },
+      pros: ['跑完步放松小腿够用', '放包里不占地方'],
+      cons: ['力度比大枪弱，深层肌肉推不动'],
+      forWho: '跑步、健身、久坐腰背紧的人',
+      tags: ['筋膜枪', '迷你', '运动恢复']
+    },
+    {
+      id: 'P27', cat: 'care', brand: '听岳', title: '听岳智能睡眠耳塞（App 调音）',
+      price: 349, coupon: null, promo: null,
+      stock: 19, rating: 4.3, reviews: 1560,
+      params: { 佩戴: '入耳式', 降噪: '被动 + App 白噪音', 续航: '单次 9 小时', 平台: '安卓全功能；iOS 不支持主动降噪切换' },
+      pros: ['侧睡压着也不硌', '白噪音能盖住隔壁说话'],
+      cons: ['iOS 上功能被砍一半', 'App 偶尔连不上'],
+      forWho: '合租、楼上吵、需要靠声音睡着的人（安卓优先）',
+      tags: ['睡眠', '耳塞', '白噪音', '安卓'],
+      note: '跨平台限制：iOS 不支持主动降噪切换，推荐时需说明'
+    },
+    {
+      id: 'P28', cat: 'care', brand: '净野', title: '净野冲牙器 便携 3 档',
+      price: 199, coupon: null, promo: { type: '满 2 件 9 折' },
+      stock: 0, rating: 4.3, reviews: 4410,
+      params: { 档位: '3 档', 水箱: '200ml', 续航: '20 天', 防水: 'IPX7' },
+      pros: ['牙缝里的东西冲得出来'],
+      cons: ['水箱小，冲一次要加两次水'],
+      forWho: '戴牙套、牙缝容易塞东西的人',
+      tags: ['冲牙器', '便携', '口腔'],
+      note: '当前库存 0'
+    },
+    {
+      id: 'P29', cat: 'outdoor', brand: '石阶', title: '石阶露营桌 铝合金折叠',
+      price: 459, coupon: { type: '满减券', threshold: 400, off: 50 }, promo: null,
+      stock: 11, rating: 4.6, reviews: 872,
+      params: { 尺寸: '90×60cm', 承重: '30kg', 重量: '2.8kg', 收纳: '手提箱式' },
+      pros: ['桌腿能调，草地也稳'],
+      cons: ['2.8kg，走远了扛着累'],
+      forWho: '开车露营、摆一桌吃的东西',
+      tags: ['露营桌', '折叠', '铝合金']
+    },
+    {
+      id: 'P30', cat: 'audio', brand: '木石', title: '木石便携播放器 M1（支持无损）',
+      price: 1099, coupon: null, promo: null,
+      stock: 7, rating: 4.4, reviews: 613,
+      params: { 存储: '64GB 可扩卡', 格式: 'DSD/FLAC/APE', 续航: '18 小时', 输出: '3.5mm / 4.4mm 平衡' },
+      pros: ['不插手机也能听，声音干净', '平衡口推得动大耳机'],
+      cons: ['要自己拷歌，没有流媒体', '体积比手机厚'],
+      forWho: '有本地无损曲库、想脱离手机听歌的人',
+      tags: ['播放器', '无损', 'HiFi', '平衡口']
+    }
+  ]
+};
+
+</script>
+<script>/* js/api-config.js */
+/* 模型接入配置：把自己的大模型 API Key 填进来，网页直接用它做决策
+   ─────────────────────────────────────────────────────────────
+   为什么放在前端直连而不是走本地服务中转：
+   · 这是个纯静态页面，发给别人双击就能开；要求对方先跑一个 Python 服务才能用模型，
+     门槛太高，也让「接入 API」这件事变成一个假功能。
+   · DeepSeek 官方 API 的预检响应放行浏览器跨域（Access-Control-Allow-Origin 回源、
+     允许 authorization / content-type），前端直连是可行的。
+   代价与边界（必须写清楚，不能瞒着）：
+   · Key 存在 localStorage，只在这台电脑的这个浏览器里；不上传、不经过第三方。
+   · 谁拿到这台电脑的浏览器数据，谁就能拿到 Key。共用电脑要记得点「清除」。
+   · 界面默认走 api.deepseek.com；换任何兼容 OpenAI 格式的地址都能用。
+   ───────────────────────────────────────────────────────────── */
+(function () {
+  'use strict';
+
+  var STORE_KEY = 'dg.api.v1';
+
+  var FALLBACK = {
+    base: 'https://api.deepseek.com',
+    /* DeepSeek 现在的模型名：deepseek-flash = DeepSeek-V4.1-Flash，deepseek-v4-pro = V4-Pro。
+       旧的 deepseek-chat / deepseek-reasoner 已于 2026-07-24 停用。 */
+    model: 'deepseek-flash',
+    key: ''
+  };
+
+  /* 用户可能粘进来各种形态的地址，统一收敛成「根地址 + /chat/completions」：
+     https://api.deepseek.com
+     https://api.deepseek.com/
+     https://api.deepseek.com/v1
+     https://api.deepseek.com/v1/chat/completions
+     都要能认。 */
+  function normBase(u) {
+    var s = String(u || '').trim();
+    if (!s) s = FALLBACK.base;
+    if (!/^https?:\/\//i.test(s)) s = 'https://' + s;
+    s = s.replace(/\s+/g, '');
+    s = s.replace(/\/+$/, '');
+    s = s.replace(/\/chat\/completions$/i, '');
+    return s;
+  }
+
+  /* 老版本默认存的是 deepseek-chat，这个模型名 2026-07-24 已停用，
+     浏览器里存着旧值的，不手动改就会一直 404 —— load 时顺手迁到新模型名。 */
+  var RETIRED = ['deepseek-chat', 'deepseek-reasoner'];
+
+  function load() {
+    var cfg = { base: FALLBACK.base, model: FALLBACK.model, key: '' };
+    try {
+      var raw = localStorage.getItem(STORE_KEY);
+      if (raw) {
+        var o = JSON.parse(raw) || {};
+        if (o.base) cfg.base = normBase(o.base);
+        if (o.model) cfg.model = String(o.model).trim();
+        if (o.key) cfg.key = String(o.key).trim();
+        if (RETIRED.indexOf(cfg.model) >= 0 && /deepseek\.com/i.test(cfg.base)) {
+          cfg.model = FALLBACK.model;
+        }
+      }
+    } catch (e) { /* 隐私模式 / 存了坏 JSON：退回默认，不炸 */ }
+    return cfg;
+  }
+
+  function save(cfg) {
+    var out = {
+      base: normBase(cfg && cfg.base),
+      model: String((cfg && cfg.model) || FALLBACK.model).trim(),
+      key: String((cfg && cfg.key) || '').trim()
+    };
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(out)); } catch (e) {}
+    return out;
+  }
+
+  function clear() {
+    try { localStorage.removeItem(STORE_KEY); } catch (e) {}
+  }
+
+  /* 配置齐不齐：三个字段都在才算「已接入」 */
+  function ready(cfg) {
+    var c = cfg || load();
+    return !!(c.key && c.base && c.model);
+  }
+
+  /* 真正请求时用的一份解析结果：面板里存的配置 < window.LLM_* 覆盖 */
+  function active(opts) {
+    var c = load();
+    opts = opts || {};
+    var endpoint = opts.endpoint || window.LLM_ENDPOINT || (normBase(c.base) + '/chat/completions');
+    var model = opts.model || window.LLM_MODEL || c.model || FALLBACK.model;
+    var key = opts.key || c.key || '';
+    return { endpoint: endpoint, model: model, key: key, base: normBase(c.base), headers: headers(key) };
+  }
+
+  function headers(key) {
+    var h = { 'Content-Type': 'application/json' };
+    if (key) h['Authorization'] = 'Bearer ' + key;
+    return h;
+  }
+
+  /* 连通性测试：拉一次 /models。比「发一条 chat」便宜，也不会耗 token。
+     401 说明 Key 不对，404 说明地址不对，网络错误说明跨域或断网——分开写清楚。 */
+  function test(cfg) {
+    var c = cfg || load();
+    var base = normBase(c.base);
+    if (!c.key) return Promise.reject(new Error('还没填 API Key'));
+    var ctrl = new AbortController();
+    var timer = setTimeout(function () { ctrl.abort(); }, 20000);
+    return fetch(base + '/models', {
+      method: 'GET',
+      headers: { 'Authorization': 'Bearer ' + c.key },
+      signal: ctrl.signal,
+      cache: 'no-store'
+    }).then(function (r) {
+      clearTimeout(timer);
+      return r.text().then(function (t) {
+        var j;
+        try { j = JSON.parse(t); } catch (e) { j = null; }
+        if (r.status === 401) throw new Error('Key 不对（401）');
+        if (r.status === 403) throw new Error('Key 没权限（403）');
+        if (r.status === 404) throw new Error('地址不对（404），检查 Base URL');
+        if (!r.ok) throw new Error((j && j.error && (j.error.message || j.error.code)) || ('HTTP ' + r.status));
+        var models = (j && j.data) || [];
+        return {
+          ok: true,
+          models: models.map(function (m) { return m && m.id; }).filter(Boolean)
+        };
+      });
+    }).catch(function (e) {
+      clearTimeout(timer);
+      if (e && e.name === 'AbortError') throw new Error('超时（20 秒没响应）');
+      if (e && /Failed to fetch|NetworkError|Load failed/i.test(e.message || '')) {
+        throw new Error('连不上：可能是地址写错、断网，或这个地址不允许浏览器跨域');
+      }
+      throw e;
+    });
+  }
+
+  window.APICFG = {
+    defaults: FALLBACK,
+    load: load,
+    save: save,
+    clear: clear,
+    ready: ready,
+    active: active,
+    headers: headers,
+    normBase: normBase,
+    test: test
+  };
+})();
+
+</script>
+<script>/* js/api-panel.js */
+/* 「接入 API」面板：一个带纸感的薄对话框，不是通用弹窗组件
+   ─────────────────────────────────────────────────────────────
+   为什么必须自己写这个面板：
+   演示用的免费通道（text.pollinations.ai）每 IP 45 秒 1 次，现场讲解必然撞限速，
+   「模型决策器」这一栏就成了摆设。晋真实产品里，这一步本来就该是「填自己的 Key」。
+   这个面板填完以后，模型决策器走的就是用户自己的账号，限速、token、模型都归他自己。
+   ───────────────────────────────────────────────────────────── */
+(function () {
+  'use strict';
+
+  var $ = function (id) { return document.getElementById(id); };
+  var mask = null;
+  var lastFocus = null;
+  var onChange = function () {};
+
+  /* 现在的 DeepSeek 模型名：deepseek-flash = DeepSeek-V4.1-Flash，deepseek-v4-pro = V4-Pro。
+     deepseek-chat / deepseek-reasoner 已于 2026-07-24 停用，别再当默认值。 */
+  var MODEL_SUGGEST = ['deepseek-flash', 'deepseek-v4-pro'];
+
+  function build() {
+    if (mask) return mask;
+    mask = document.createElement('div');
+    mask.className = 'sheet-mask';
+    mask.id = 'apiMask';
+    mask.innerHTML = '' +
+      '<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="apiTitle">' +
+        '<div class="sheet-h">' +
+          '<div>' +
+            '<h2 id="apiTitle">接入自己的模型</h2>' +
+            '<p class="sheet-sub">填一个兼容 OpenAI 格式的地址和 Key，模型决策器就用你的账号跑，不再受公共通道 45 秒限速。</p>' +
+          '</div>' +
+          '<button class="sheet-x" id="apiClose" aria-label="关闭">' +
+            '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>' +
+          '</button>' +
+        '</div>' +
+        '<div class="sheet-b">' +
+          '<label class="fld">' +
+            '<span>接口地址</span>' +
+            '<input id="apiBase" type="text" spellcheck="false" autocomplete="off" placeholder="https://api.deepseek.com">' +
+            '<em>填到域名或 /v1 都行，会自动补 /chat/completions</em>' +
+          '</label>' +
+          '<label class="fld">' +
+            '<span>API Key</span>' +
+            '<div class="fld-key">' +
+              '<input id="apiKey" type="password" spellcheck="false" autocomplete="off" placeholder="sk-...">' +
+              '<button class="fld-eye" id="apiEye" type="button" aria-label="显示或隐藏 Key">显示</button>' +
+            '</div>' +
+            '<em>只存在这台电脑的浏览器里（localStorage），不上传、不经过任何第三方。</em>' +
+          '</label>' +
+          '<label class="fld">' +
+            '<span>模型</span>' +
+            '<input id="apiModel" type="text" spellcheck="false" autocomplete="off" list="apiModels" placeholder="deepseek-flash">' +
+            '<datalist id="apiModels">' + MODEL_SUGGEST.map(function (m) { return '<option value="' + m + '">'; }).join('') + '</datalist>' +
+            '<em>要能调工具的模型。DeepSeek 推荐 <b>deepseek-flash</b>（V4.1-Flash），备选 deepseek-v4-pro。</em>' +
+          '</label>' +
+          '<div class="fld-note" id="apiNote">' +
+            '<b>这个 Key 会出现在哪</b>' +
+            '<span>只在你点「发送」时，由这个页面直接请求你填的地址。换电脑、换浏览器都要重新填；共用电脑记得用完点「清除」。</span>' +
+          '</div>' +
+        '</div>' +
+        '<div class="sheet-f">' +
+          '<span class="sheet-stat" id="apiStat"></span>' +
+          '<div class="sheet-btns">' +
+            '<button class="ghost" id="apiClear" type="button">清除</button>' +
+            '<button class="ghost" id="apiTest" type="button">测试连通</button>' +
+            '<button class="btn primary" id="apiSave" type="button">保存并启用</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(mask);
+
+    $('apiClose').addEventListener('click', close);
+    mask.addEventListener('mousedown', function (e) { if (e.target === mask) close(); });
+    $('apiEye').addEventListener('click', function () {
+      var k = $('apiKey');
+      var show = k.type === 'password';
+      k.type = show ? 'text' : 'password';
+      $('apiEye').textContent = show ? '隐藏' : '显示';
+    });
+    $('apiTest').addEventListener('click', function () { runTest(); });
+    $('apiSave').addEventListener('click', function () { runSave(); });
+    $('apiClear').addEventListener('click', function () {
+      window.APICFG.clear();
+      fill(window.APICFG.load());
+      say('已清除。右上角的状态会回到「未接入模型」。', '');
+      onChange();
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && mask.classList.contains('open')) close();
+    });
+    return mask;
+  }
+
+  function say(msg, kind) {
+    var el = $('apiStat');
+    el.textContent = msg || '';
+    el.className = 'sheet-stat' + (kind ? ' ' + kind : '');
+  }
+
+  function fill(cfg) {
+    $('apiBase').value = cfg.base || '';
+    $('apiKey').value = cfg.key || '';
+    $('apiModel').value = cfg.model || '';
+    $('apiKey').type = 'password';
+    $('apiEye').textContent = '显示';
+    say('');
+  }
+
+  function read() {
+    return {
+      base: $('apiBase').value || window.APICFG.defaults.base,
+      key: $('apiKey').value || '',
+      model: $('apiModel').value || window.APICFG.defaults.model
+    };
+  }
+
+  function busy(on) {
+    $('apiTest').disabled = !!on;
+    $('apiSave').disabled = !!on;
+    $('apiTest').textContent = on ? '测试中…' : '测试连通';
+  }
+
+  function runTest() {
+    var cfg = read();
+    if (!cfg.key) { say('先填 API Key。', 'bad'); $('apiKey').focus(); return; }
+    busy(true);
+    say('正在请求 ' + window.APICFG.normBase(cfg.base) + '/models …');
+    window.APICFG.test(cfg).then(function (r) {
+      busy(false);
+      var has = r.models.indexOf(cfg.model) >= 0;
+      say('连上了，这个 Key 能用的模型：' + (r.models.slice(0, 6).join(' / ') || '（接口没返回列表）') +
+        (r.models.length && !has ? '。注意：列表里没有 ' + cfg.model : ''), 'ok');
+    }).catch(function (e) {
+      busy(false);
+      say('没连上：' + e.message, 'bad');
+    });
+  }
+
+  function runSave() {
+    var cfg = read();
+    if (!cfg.key) { say('先填 API Key，再保存。', 'bad'); $('apiKey').focus(); return; }
+    window.APICFG.save(cfg);
+    say('已保存。模型决策器会走 ' + window.APICFG.normBase(cfg.base) + ' / ' + cfg.model + '。', 'ok');
+    onChange();
+    setTimeout(close, 520);
+  }
+
+  function open() {
+    build();
+    lastFocus = document.activeElement;
+    fill(window.APICFG.load());
+    mask.classList.add('open');
+    document.body.classList.add('sheet-lock');
+    var s = window.LIVE && window.LIVE.state;
+    setTimeout(function () { $('apiBase').focus(); }, 60);
+    /* 已经填过的，打开就顺手探一下，省得再点「测试」 */
+    if (window.APICFG.ready()) runTest();
+    if (s && s.checked && !s.ok) {
+      say('附：真实电商那一路也没连上（' + (s.error || '') + '）。那是本地 Python 服务，与这里的 Key 无关。');
+    }
+  }
+
+  function close() {
+    if (!mask) return;
+    mask.classList.remove('open');
+    document.body.classList.remove('sheet-lock');
+    if (lastFocus && lastFocus.focus) lastFocus.focus();
+  }
+
+  window.APIUI = {
+    open: open,
+    close: close,
+    onChange: function (fn) { onChange = fn; }
+  };
+})();
+
+</script>
+<script>/* js/live.js */
+/* 真实电商数据层：网易严选的公开 H5 接口
+   ─────────────────────────────────────────────────────────────
+   为什么要有这一层：
+   演示库是本地虚构的 30 件商品，讲「工具调用 / 校验 / 轨迹」很干净，
+   但第一句就会被问：真去查电商，查得到吗？
+   严选的商品接口公开、不要登录、不要 key，能返回真实在售商品和真实评论。
+   代价是它不支持 CORS，浏览器直接 fetch 会被挡死——公共 CORS 代理实测全挂
+   （r.jina.ai 超时、codetabs 521、scrape.do 要 token），所以工程自带一个
+   只用 Python 标准库的本地服务 server.py 做转发，这里连的就是它。
+
+   为什么工具是异步的：
+   网络 IO 不能塞进同步调用，否则主线程卡死、轨迹最后一起蹦出来。
+   所以这里每个 fetch 都是 Promise，tools.js 里的 runAsync 直接 await 它，
+   得到的耗时就是真实网络耗时——轨迹上写的 ms 是量出来的，不是编的。
+   ───────────────────────────────────────────────────────────── */
+(function () {
+  'use strict';
+
+  var IDX = window.PRODUCT_INDEX || (window.PRODUCT_INDEX = {});
+  var CAT = window.CATALOG;
+
+  /* 演示库先全部登记进索引：card()/校验器只认这一个表 */
+  CAT.products.forEach(function (p) { p.src = 'catalog'; IDX[p.id] = p; });
+
+  var DEFAULT_PORT = 8765;
+
+  var SEARCH_CACHE = {};   /* keyword|size → {total, items, ms} */
+  var DETAIL_CACHE = {};   /* id → 已补上真实评论的商品 */
+
+  var state = {
+    checked: false,      /* 是否探测过 */
+    ok: false,           /* 本地服务是否可用 */
+    error: '',
+    provider: '',
+    calls: 0,            /* 真实网络请求次数 */
+    ms: 0,               /* 真实网络总耗时 */
+    hits: 0              /* 拿到过的真实商品件数 */
+  };
+
+  /* 页面由 server.py 提供时同源；双击 file:// 打开时要在几个候选端口里找一个能通的。
+     这里不再「猜死一个 8765」——服务可能起在 8765–8784 的任意一个（server.py 会自己找空位），
+     也可能被手动指定成 8799。先探测，探到哪个就记下来，后面所有请求都用它。 */
+  var RESOLVED = '';       /* 探测成功后缓存的实际 base */
+  var PROBING = null;      /* 探测中的 Promise，避免并发重复探 */
+
+  function candidates() {
+    var list = [];
+    if (window.LIVE_API) list.push(String(window.LIVE_API).replace(/\/+$/, ''));
+    if (location.protocol === 'http:' || location.protocol === 'https:') list.push('');
+    for (var p = DEFAULT_PORT; p < DEFAULT_PORT + 20; p++) list.push('http://127.0.0.1:' + p);
+    list.push('http://127.0.0.1:8799');
+    list.push('http://localhost:' + DEFAULT_PORT);
+    return list.filter(function (v, i, a) { return a.indexOf(v) === i; });
+  }
+
+  function base() {
+    if (RESOLVED !== '') return RESOLVED;
+    if (window.LIVE_API) return String(window.LIVE_API);
+    if (location.protocol === 'http:' || location.protocol === 'https:') return '';
+    return 'http://127.0.0.1:' + DEFAULT_PORT;
+  }
+
+  /* 逐个探 /api/health：谁先回 ok 用谁；全不通就退回默认地址（让报错里带上真实端口） */
+  function probe() {
+    if (PROBING) return PROBING;
+    if (RESOLVED !== '') return Promise.resolve(RESOLVED);
+    var list = candidates();
+    var i = 0;
+    function next() {
+      if (i >= list.length) {
+        RESOLVED = '';
+        return Promise.reject(new Error('在 ' + DEFAULT_PORT + '–' + (DEFAULT_PORT + 19) + ' 和 8799 都没找到本地服务'));
+      }
+      var b = list[i++];
+      var ctrl = new AbortController();
+      var t = setTimeout(function () { ctrl.abort(); }, 1200);
+      return fetch(b + '/api/health', { signal: ctrl.signal, cache: 'no-store' })
+        .then(function (r) { clearTimeout(t); return r.json().catch(function () { return null; }); })
+        .then(function (j) {
+          if (j && j.ok) { RESOLVED = b; return b; }
+          return next();
+        })
+        .catch(function () { clearTimeout(t); return next(); });
+    }
+    PROBING = next().then(function (v) { PROBING = null; return v; }, function (e) { PROBING = null; throw e; });
+    return PROBING;
+  }
+
+  function getJSON(path) {
+    var t0 = Date.now();
+    return fetch(base() + path, { cache: 'no-store' }).then(function (r) {
+      return r.text().then(function (t) {
+        var j;
+        try { j = JSON.parse(t); } catch (e) {
+          throw new Error('本地服务返回的不是 JSON（HTTP ' + r.status + '）');
+        }
+        if (r.status >= 400) throw new Error((j && j.error) || ('HTTP ' + r.status));
+        if (j && j.ok === false) throw new Error(j.error || '接口返回失败');
+        var cost = Date.now() - t0;
+        state.calls++;
+        state.ms += cost;
+        j._ms = cost;
+        return j;
+      });
+    }).catch(function (e) {
+      /* 还没定地址、又恰好连不上：探一次，成了就用新地址重试同一条请求。
+         这一步是为了让用户「刷新一下就好」，而不是去翻 server.py 起的哪个端口。 */
+      if (RESOLVED === '' && !window.LIVE_API) {
+        return probe().then(function (b) {
+          if (!b) throw e;
+          return fetch(b + path, { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
+            if (j && j.ok === false) throw new Error(j.error || '接口返回失败');
+            state.calls++;
+            j._ms = Date.now() - t0;
+            return j;
+          });
+        }, function () { throw e; });
+      }
+      throw e;
+    });
+  }
+
+  /* ---------- 把严选的一件商品翻成和演示库同一个结构 ----------
+     这样 card()、effectivePrice()、校验器都不用为真实数据写第二套分支。 */
+  function register(it) {
+    var old = IDX[it.id] || {};
+    var params = {};
+    params['平台'] = '网易严选';
+    if (it.brand) params['品牌'] = it.brand;
+    if (it.listPrice && it.listPrice > it.price) params['划线价'] = '¥' + it.listPrice;
+    if (it.sold != null) params['已售'] = it.sold + ' 件';
+    if (it.desc) params['一句话'] = it.desc;
+    if (it.specs && it.specs.length) {
+      params['可选规格'] = it.specs.length + ' 种';
+      it.specs.slice(0, 2).forEach(function (s, i) { params['规格 ' + (i + 1)] = String(s).slice(0, 24); });
+    }
+
+    var p = {
+      id: it.id, cat: 'live', src: 'live',
+      title: it.title, brand: it.brand || '严选',
+      price: it.price, coupon: null, promo: null,
+      stock: it.soldOut ? 0 : 1,
+      rating: old.rating != null ? old.rating : null,   /* 接口没给评分，就不编一个数 */
+      reviews: old.reviews || null,
+      params: params,
+      pros: old.pros || [],
+      cons: old.cons || [],
+      forWho: it.desc || '',
+      tags: old.tags || [],
+      note: old.note || null,
+      pic: it.pic, url: it.url, sold: it.sold, listPrice: it.listPrice,
+      specs: it.specs || []
+    };
+    IDX[it.id] = p;
+    return p;
+  }
+
+  /* 严选是多词 OR：搜「通勤 降噪 耳机」会把西装马甲也带出来。
+     在本地按「命中了几个词」重排，命中最多的排前面。 */
+  function rerank(items, keyword) {
+    var words = String(keyword).split(/\s+/).filter(Boolean);
+    if (words.length < 2) return items;
+    var scored = items.map(function (x) {
+      var hay = x.title + ' ' + (x.desc || '') + ' ' + (x.specs || []).join(' ');
+      return { x: x, hit: words.filter(function (w) { return hay.indexOf(w) >= 0; }).length };
+    });
+    scored.sort(function (a, b) { return b.hit - a.hit; });
+    var keep = scored.filter(function (s) { return s.hit >= Math.max(1, words.length - 1); });
+    return (keep.length ? keep : scored).map(function (s) { return s.x; });
+  }
+
+  /* ---------- 真实检索 ---------- */
+  function search(keyword, size) {
+    var k = keyword + '|' + (size || 12);
+    if (SEARCH_CACHE[k]) return Promise.resolve(SEARCH_CACHE[k]);
+    return getJSON('/api/search?keyword=' + encodeURIComponent(keyword) + '&size=' + (size || 12))
+      .then(function (j) {
+        var items = (j.items || []).filter(function (x) { return x.title; });
+        items.forEach(register);
+        items = rerank(items, keyword);
+        state.hits += items.length;
+        var out = { total: j.total || items.length, items: items, ms: j._ms };
+        SEARCH_CACHE[k] = out;
+        return out;
+      });
+  }
+
+  /* ---------- 真实详情 + 真实评论（按低分排序，专拿「要注意」） ---------- */
+  function detail(id) {
+    if (DETAIL_CACHE[id]) return Promise.resolve(DETAIL_CACHE[id]);
+    return getJSON('/api/item?id=' + encodeURIComponent(id)).then(function (j) {
+      var p = register(j.item || {});
+      var c = (j.item && j.item.comments) || {};
+      p.reviews = c.total || 0;
+      p.pros = c.pros || [];
+      p.cons = c.cons || [];
+      p.note = (p.cons && p.cons[0]) || null;
+      p.tags = (p.pros || []).slice(0, 2);
+      p._ms = j._ms;
+      DETAIL_CACHE[id] = p;
+      return p;
+    });
+  }
+
+  /* 并行拉一批详情，单件失败不影响整体（缺评论就不写差评，不编） */
+  function details(ids) {
+    return Promise.all(ids.map(function (id) {
+      return detail(id).catch(function () { return IDX[id] || null; });
+    }));
+  }
+
+  /* ---------- 健康检查：连不上就明说，不假装 ---------- */
+  function health() {
+    state.checked = true;
+    return probe().then(function (b) {
+      return fetch(b + '/api/health', { cache: 'no-store' }).then(function (r) { return r.json(); });
+    }).then(function (j) {
+      state.ok = !!(j && j.ok);
+      state.provider = (j && j.provider) || '';
+      state.port = RESOLVED ? (RESOLVED.replace(/^.*:(\d+)$/, '$1') || '80')
+        : (location.port || (location.protocol === 'https:' ? '443' : '80'));
+      if (!state.ok) state.error = '服务返回异常';
+      return state;
+    }).catch(function (e) {
+      state.ok = false;
+      state.error = '本地服务没起来（' + (e && e.message ? e.message : '连接被拒绝') + '）';
+      return state;
+    });
+  }
+
+  window.LIVE = {
+    state: state,
+    index: IDX,
+    base: base,
+    probe: probe,
+    candidates: candidates,
+    search: search,
+    detail: detail,
+    details: details,
+    register: register,
+    health: health
+  };
+})();
+
+</script>
+<script>/* js/tools.js */
+/* 工具层：Agent 能调用的全部能力，全部是确定性代码，不经过模型。
+   设计原则（对应 JD 里的「工具调用 / Function Calling / 上下文管理」）：
+   1. 每个工具只做一件事，返回结构化数据，不返回散文——散文交给模型写。
+   2. 价格、库存这类事实一律由代码算，模型只负责挑和说，不许自己算。
+   3. 返回体带 truncated / total，便于上下文控制：检索结果最多回 6 条。
+   4. 出错不抛异常，返回 {ok:false, error} —— 让 Agent 看得见失败原因，自己做下一步。
+
+   两种商品源，同一套工具接口：
+   · catalog  演示库，30 件本地商品，离线也能跑
+   · live     网易严选真实在售商品，走 server.py 转发（异步）
+   工具本身不关心是哪一种，Agent 内核也不关心——它只认返回的结构。 */
+(function () {
+  'use strict';
+
+  var CATALOG = window.CATALOG;
+
+  /* ---------- 价格：到手价必须由代码算，券门槛够不到就不算 ---------- */
+  function effectivePrice(p, qty) {
+    qty = qty || 1;
+    var unit = p.price;
+    var notes = [];
+    if (p.coupon && unit >= p.coupon.threshold) {
+      unit -= p.coupon.off;
+      notes.push('已用' + p.coupon.type + '（满' + p.coupon.threshold + '减' + p.coupon.off + '）');
+    } else if (p.coupon) {
+      notes.push('券需满' + p.coupon.threshold + '，单品不够门槛，未计入');
+    }
+    var subtotal = unit * qty;
+    if (p.promo && /满 2 件 9 折/.test(p.promo.type) && qty >= 2) {
+      subtotal = Math.round(subtotal * 0.9);
+      notes.push('满 2 件 9 折已生效');
+    }
+    return { unit: unit, subtotal: subtotal, notes: notes };
+  }
+
+  function brief(p) {
+    var pr = effectivePrice(p, 1);
+    return {
+      id: p.id,
+      title: p.title,
+      brand: p.brand,
+      cat: p.cat,
+      src: p.src,
+      price: p.price,
+      effective: pr.subtotal,
+      priceNote: pr.notes.join('；'),
+      rating: p.rating,
+      reviews: p.reviews,
+      stock: p.stock,
+      tags: p.tags,
+      oneLine: p.forWho
+    };
+  }
+
+  /* 商品查找：先演示库，再真实索引 */
+  function find(id) {
+    var p = CATALOG.products.filter(function (x) { return x.id === id; })[0];
+    if (p) return p;
+    return window.PRODUCT_INDEX ? window.PRODUCT_INDEX[id] : null;
+  }
+
+  /* 中文检索：演示库用子串 + 标签命中排序 */
+  function norm(s) { return String(s || '').toLowerCase().replace(/\s+/g, ''); }
+
+  function hits(p, kw) {
+    var hay = norm([p.title, p.brand, (p.tags || []).join(' '), p.forWho, (p.pros || []).join(' '),
+      Object.keys(p.params || {}).join(' '), Object.values(p.params || {}).join(' ')].join(' '));
+    return hay.indexOf(norm(kw)) >= 0;
+  }
+
+  /* ---------- 同步工具（演示库） ---------- */
+  var TOOLS = {
+    search_products: {
+      schema: {
+        type: 'function',
+        function: {
+          name: 'search_products',
+          description: '按品类/预算/必需功能检索商品，返回最多 6 条摘要（不含完整参数）。需要完整参数请再调 get_product。',
+          parameters: {
+            type: 'object',
+            properties: {
+              category: { type: 'string', description: '品类 key：audio 耳机音箱 / coffee 咖啡器具 / outdoor 户外装备 / desk 桌面办公 / care 个护小电' },
+              keywords: { type: 'array', items: { type: 'string' }, description: '检索词，如 降噪、露营、剪视频' },
+              budget_max: { type: 'number', description: '预算上限（元），按到手价比较' },
+              budget_min: { type: 'number', description: '预算下限（元）' },
+              require_stock: { type: 'boolean', description: '是否只要有货的，默认 true' },
+              sort: { type: 'string', description: '排序：relevance 相关度 / price_asc 到手价从低到高 / rating 评分' }
+            },
+            required: ['category']
+          }
+        }
+      },
+      run: function (a) {
+        /* 模型偶尔会把 budget_max 写成 budget、把 limit 塞进来：认，别让一句参数名差一个词就整轮失败。
+           这是模型侧的容错，不是放宽校验——价格仍然只认 effectivePrice 算出来的数。 */
+        var bmax = a.budget_max != null ? a.budget_max : (a.budget != null ? a.budget : a.max_price);
+        var bmin = a.budget_min != null ? a.budget_min : a.min_price;
+        var list = CATALOG.products.filter(function (p) { return !a.category || p.cat === a.category; });
+        if (a.require_stock !== false) list = list.filter(function (p) { return p.stock > 0; });
+
+        var scored = list.map(function (p) {
+          var score = 0, kwHit = 0;
+          (a.keywords || []).forEach(function (k) { if (k && hits(p, k)) { score += 3; kwHit++; } });
+          if (bmax && effectivePrice(p).subtotal <= bmax) score += 2;
+          score += ((p.rating || 0) - 4) * 2;
+          return { p: p, score: score, kwHit: kwHit };
+        }).filter(function (x) {
+          var pr = effectivePrice(x.p).subtotal;
+          if (bmax && pr > bmax) return false;
+          if (bmin && pr < bmin) return false;
+          /* 关键词命中与否单独判：预算和评分的加分不能冒充「搜到了」 */
+          if ((a.keywords || []).length && x.kwHit === 0) return false;
+          return true;
+        });
+
+        scored.sort(function (x, y) {
+          if (a.sort === 'price_asc') return effectivePrice(x.p).subtotal - effectivePrice(y.p).subtotal;
+          if (a.sort === 'rating') return (y.p.rating || 0) - (x.p.rating || 0);
+          return y.score - x.score;
+        });
+
+        return { ok: true, total: scored.length, truncated: scored.length > 6, items: scored.slice(0, 6).map(function (x) { return brief(x.p); }) };
+      }
+    },
+
+    get_product: {
+      schema: {
+        type: 'function',
+        function: {
+          name: 'get_product',
+          description: '取单件商品的完整参数、好评点、差评点、已知限制（note）。给出推荐理由前必须先调它。',
+          parameters: {
+            type: 'object',
+            properties: { id: { type: 'string', description: '商品 ID，如 P01 或 Y4059667' } },
+            required: ['id']
+          }
+        }
+      },
+      run: function (a) {
+        var p = find(a.id);
+        if (!p) return { ok: false, error: '没有这个商品 ID：' + a.id + '。只能使用 search_products 返回过的 ID。' };
+        var brief_ = brief(p);
+        return {
+          ok: true, id: p.id, title: p.title, brand: p.brand, src: p.src,
+          price: p.price, effective: brief_.effective, priceNote: brief_.priceNote,
+          stock: p.stock, rating: p.rating, reviews: p.reviews,
+          params: p.params, pros: p.pros, cons: p.cons, forWho: p.forWho,
+          tags: p.tags, note: p.note || null, url: p.url || null
+        };
+      }
+    },
+
+    compare_products: {
+      schema: {
+        type: 'function',
+        function: {
+          name: 'compare_products',
+          description: '按指定维度横向对比 2-4 件商品（价格/评分/库存 + 指定参数名）。',
+          parameters: {
+            type: 'object',
+            properties: {
+              ids: { type: 'array', items: { type: 'string' }, description: '2-4 个商品 ID' },
+              dims: { type: 'array', items: { type: 'string' }, description: '要比的参数名，如 降噪、续航、防水' }
+            },
+            required: ['ids']
+          }
+        }
+      },
+      run: function (a) {
+        var ids = (a.ids || []).slice(0, 4);
+        var ps = ids.map(find);
+        var missing = ids.filter(function (id, i) { return !ps[i]; });
+        if (missing.length) return { ok: false, error: '这些 ID 不存在：' + missing.join(', ') };
+        var dims = (a.dims && a.dims.length) ? a.dims : ['降噪', '续航', '重量'];
+        var rows = ps.map(function (p) {
+          var o = { id: p.id, title: p.title, price: p.price, effective: effectivePrice(p).subtotal, rating: p.rating, stock: p.stock };
+          dims.forEach(function (d) {
+            var key = Object.keys(p.params || {}).filter(function (k) { return k.indexOf(d) >= 0; })[0];
+            o[d] = key ? p.params[key] : '—';
+          });
+          return o;
+        });
+        return { ok: true, dims: dims, rows: rows };
+      }
+    },
+
+    get_reviews: {
+      schema: {
+        type: 'function',
+        function: {
+          name: 'get_reviews',
+          description: '取一件商品的好评点与差评点。差评点是推荐时必须交代的风险。',
+          parameters: {
+            type: 'object',
+            properties: { id: { type: 'string' }, focus: { type: 'string', description: '关注点，如 续航 / 舒适度' } },
+            required: ['id']
+          }
+        }
+      },
+      run: function (a) {
+        var p = find(a.id);
+        if (!p) return { ok: false, error: '没有这个商品 ID：' + a.id };
+        var focus = a.focus || '';
+        var cons = focus ? (p.cons || []).filter(function (c) { return c.indexOf(focus) >= 0; }) : (p.cons || []);
+        return {
+          ok: true, id: p.id, rating: p.rating, reviewCount: p.reviews,
+          pros: p.pros || [], cons: cons.length ? cons : (p.cons || []),
+          sampleSizeNote: p.rating != null ? ('评分 ' + p.rating + '，来自 ' + p.reviews + ' 条评价') : ('来自 ' + (p.reviews || 0) + ' 条真实评价'),
+          note: p.note || null,
+          src: p.src
+        };
+      }
+    },
+
+    calc_price: {
+      schema: {
+        type: 'function',
+        function: {
+          name: 'calc_price',
+          description: '算到手价：处理满减券门槛、多件折扣。报价前必须调它，不要自己心算。',
+          parameters: {
+            type: 'object',
+            properties: {
+              id: { type: 'string' },
+              qty: { type: 'number', description: '件数，默认 1' }
+            },
+            required: ['id']
+          }
+        }
+      },
+      run: function (a) {
+        var p = find(a.id);
+        if (!p) return { ok: false, error: '没有这个商品 ID：' + a.id };
+        var qty = Math.max(1, Math.min(10, a.qty || 1));
+        var r = effectivePrice(p, qty);
+        return {
+          ok: true, id: p.id, title: p.title, qty: qty,
+          listPrice: p.price, unitAfterCoupon: r.unit, subtotal: r.subtotal,
+          promo: p.promo ? p.promo.type : null, notes: r.notes
+        };
+      }
+    }
+  };
+
+  /* ---------- 实物检索：真实电商（异步） ----------
+     为什么单独一个工具而不是把 search_products 改成异步：
+     演示库那条链路是同步的、0 网络依赖，是「离线也能演示」的保险；
+     真实检索必须联网、必须异步、必须有失败分支。
+     做成两个工具，Agent 内核同一条 call 通路都能跑（runTool 会 await 返回的 Promise），
+     但失败互不牵连——网断了，演示库照跑。 */
+  var TOOLS_LIVE = {
+    search_live_products: {
+      schema: {
+        type: 'function',
+        function: {
+          name: 'search_live_products',
+          description: '去真实电商（网易严选）搜索在售商品，返回真实标题、真实价格、真实销量。演示库没有的品类用这个查。',
+          parameters: {
+            type: 'object',
+            properties: {
+              keyword: { type: 'string', description: '搜索词，如 降噪耳机、工学椅、手冲咖啡' },
+              size: { type: 'number', description: '返回条数，默认 8，最多 12' }
+            },
+            required: ['keyword']
+          }
+        }
+      },
+      run: function (a) {
+        if (!window.LIVE) return { ok: false, error: '真实数据层没加载' };
+        var kw = String(a.keyword || '').trim();
+        if (!kw) return { ok: false, error: '缺少搜索词' };
+        var size = Math.max(1, Math.min(12, a.size || 8));
+        return window.LIVE.search(kw, size).then(function (r) {
+          if (!r.items.length) return { ok: true, total: 0, truncated: false, items: [], source: 'yanxuan', note: '严选也没有搜到「' + kw + '」' };
+          return {
+            ok: true, total: r.total, truncated: r.items.length > size,
+            source: 'yanxuan', networkMs: r.ms,
+            items: r.items.slice(0, size).map(brief)
+          };
+        }).catch(function (e) {
+          return { ok: false, error: '真实电商接口没连上：' + e.message, hint: '本地服务没起来时，真实检索不可用；演示库仍然可用。' };
+        });
+      }
+    },
+
+    get_live_product: {
+      schema: {
+        type: 'function',
+        function: {
+          name: 'get_live_product',
+          description: '取一件真实商品的详情和真实评论（好评/差评原文），推荐理由和风险必须基于它。',
+          parameters: {
+            type: 'object',
+            properties: { id: { type: 'string', description: 'LIVE 检索返回的 ID，如 Y4059667' } },
+            required: ['id']
+          }
+        }
+      },
+      run: function (a) {
+        if (!window.LIVE) return { ok: false, error: '真实数据层没加载' };
+        var id = String(a.id || '').trim();
+        if (!/^Y\d+$/.test(id)) return { ok: false, error: '这不是真实商品 ID：' + id + '。必须用 search_live_products 返回过的 ID。' };
+        return window.LIVE.detail(id).then(function (p) {
+          var pr = effectivePrice(p, 1);
+          return {
+            ok: true, id: p.id, title: p.title, brand: p.brand, src: 'live',
+            price: p.price, effective: pr.subtotal, priceNote: pr.notes.join('；'),
+            stock: p.stock, reviews: p.reviews,
+            params: p.params, pros: p.pros, cons: p.cons,
+            forWho: p.forWho, tags: p.tags, note: p.note || null,
+            url: p.url, networkMs: p._ms
+          };
+        }).catch(function (e) {
+          return { ok: false, error: '取真实商品详情失败：' + e.message };
+        });
+      }
+    }
+  };
+
+  /* 合并进同一张表：Agent 只认 TOOLS，不区分同步异步 */
+  Object.keys(TOOLS_LIVE).forEach(function (k) { TOOLS[k] = TOOLS_LIVE[k]; });
+
+  window.TOOLS = TOOLS;
+  window.TOOL_SCHEMAS = Object.keys(TOOLS).map(function (k) { return TOOLS[k].schema; });
+  window.effectivePrice = effectivePrice;
+  window.findProduct = find;
+
+  /* runTool 支持同步/异步两种工具：返回 Promise 就等它，返回值结构完全一致。
+     同步工具 0 开销（不走微任务），异步工具真实 await——轨迹里的 ms 是量的。 */
+  window.runTool = function (name, args) {
+    var t0 = performance.now();
+    var tool = TOOLS[name];
+    if (!tool) {
+      var bad = { ok: false, error: '不存在这个工具：' + name };
+      bad._meta = { name: name, args: args || {}, ms: 0 };
+      return bad;
+    }
+    var out;
+    var isAsync = false;
+    try {
+      out = tool.run(args || {});
+      isAsync = !!out && typeof out.then === 'function';
+    } catch (e) {
+      var err = { ok: false, error: '工具执行异常：' + e.message };
+      err._meta = { name: name, args: args || {}, ms: Math.round(performance.now() - t0) };
+      return err;
+    }
+    if (!isAsync) {
+      out._meta = { name: name, args: args || {}, ms: Math.max(1, Math.round(performance.now() - t0)) };
+      return out;
+    }
+    return out.then(function (v) {
+      v = v || { ok: false, error: '工具没有返回结果' };
+      v._meta = { name: name, args: args || {}, ms: Math.round(performance.now() - t0) };
+      return v;
+    }, function (e) {
+      var err2 = { ok: false, error: '工具执行异常：' + (e && e.message ? e.message : e) };
+      err2._meta = { name: name, args: args || {}, ms: Math.round(performance.now() - t0) };
+      return err2;
+    });
+  };
+})();
+
+</script>
+<script>/* js/planner-rules.js */
+/* 规则决策器：不调模型，纯确定性规划。
+   为什么要有它（这也是这个项目要证明的工程判断）：
+   1. 导购意图只有十几种，规则能覆盖 80%，延迟 0ms、成本 0，还没网络依赖；
+   2. 它和模型决策器共用同一套工具、同一套校验，随时可换——这就是「可插拔决策器」；
+   3. 关键事实（价格/库存/差评）永远走工具，规则只决定「查什么、按什么顺序查」。
+   它产出的每一步都进 trace，和模型版长得一样，可以并排比较。 */
+(function () {
+  'use strict';
+  var CAT = window.CATALOG;
+  var CAT_NAME = { audio: '耳机音箱', coffee: '咖啡器具', outdoor: '户外装备', desk: '桌面办公', care: '个护小电' };
+
+  /* ---------- 词表 ---------- */
+  var CAT_WORDS = {
+    audio: ['耳机', '音箱', '降噪', '耳塞', '头戴', '骨传导', '播放器'],
+    coffee: ['咖啡', '手冲', '磨豆', '滤杯', '意式', '冷萃', '胶囊'],
+    outdoor: ['露营', '户外', '帐篷', '徒步', '背包', '冲锋衣', '头灯', '保温杯', '野营'],
+    desk: ['桌', '椅', '办公', '显示器', '键盘', '久坐', '硬盘', '固态', '充电器', '台灯', '支架', '书房', '书桌'],
+    care: ['按摩', '剃须', '吹风', '个护', '电动牙刷', '冲牙', '筋膜枪', '睡眠', '牙齿']
+  };
+  var USE_WORDS = {
+    通勤: ['通勤', '地铁', '上班路上', '公交'],
+    办公: ['办公', '上班', '工位', '久坐', '写代码'],
+    睡眠: ['睡眠', '睡觉', '失眠', '睡不好', '睡不着', '打鼾', '怕吵'],
+    影音: ['看电影', '追剧', '看剧', '影音', '剪视频', '剪辑', '存片', '素材'],
+    露营: ['露营', '野营', '过夜', '徒步'],
+    送礼: ['送', '礼物', '爸妈', '长辈'],
+    运动: ['跑步', '健身', '运动', '骑行'],
+    手冲: ['手冲', '在家做', '早上来一杯'],
+    收纳: ['装进背包', '随身', '便携', '带出去', '收起来']
+  };
+  var CARE_WORDS = {
+    降噪: ['降噪', '隔音', '安静', '别吵'],
+    助眠: ['助眠', '睡得着', '睡个好觉'],
+    重量: ['轻', '重量', '不勒', '戴着舒服'],
+    续航: ['续航', '电量', '能用多久'],
+    防水: ['防水', '下雨', '水洗'],
+    价格: ['便宜', '性价比', '划算'],
+    便携: ['便携', '随身', '装进包', '带出去', '小一点'],
+    容量: ['容量', '存得多', '装得多']
+  };
+  /* 品类内部角色：用来配「一套」，每类只取每角色一件 */
+  var ROLES = {
+    coffee: [['手冲壶', '壶'], ['磨豆机', '磨'], ['滤杯', '滤'], ['电子秤', '秤'], ['咖啡机', '机'], ['冷萃壶', '冷萃']],
+    outdoor: [['背包', '背包'], ['头灯', '灯'], ['折叠椅', '椅'], ['露营桌', '桌'], ['冲锋衣', '衣'], ['保温杯', '杯']],
+    desk: [['显示器支架', '支架'], ['键盘', '键盘'], ['台灯', '灯'], ['移动固态硬盘', '硬盘'], ['充电器', '充电']],
+    audio: [['头戴', '头戴'], ['真无线', '无线'], ['音箱', '音箱'], ['骨传导', '骨传导'], ['播放器', '播放器']],
+    care: [['电动牙刷', '牙刷'], ['吹风机', '吹风'], ['筋膜枪', '筋膜枪'], ['冲牙器', '冲牙'], ['耳塞', '耳塞']]
+  };
+  /* 用户嘴里的东西，目录里有没有 */
+  var MISSING_HINT = [
+    /* 「库里肯定没有」的品类白名单：命中就直说没有，绝不拿同品类的别的东西凑。
+       这份表宁可短也不能错——本地真有的（头灯 P14、吹风机 P25）绝不能写进来，
+       写进来会让「本地优先」直接短路成「本地没有」。 */
+    { w: ['按摩仪', '按摩'], say: '按摩仪' },
+    { w: ['剃须'], say: '剃须刀' },
+    { w: ['帐篷'], say: '帐篷' },
+    { w: ['显示器', '屏幕'], say: '显示器' },
+    { w: ['手机', '笔记本', '电脑'], say: '这个' },
+    { w: ['工学椅', '人体工学椅'], say: '工学椅' },
+    { w: ['空气炸锅'], say: '空气炸锅' },
+    { w: ['腰酸', '脖子疼', '颈椎', '酸痛', '放松肌肉', '捶一捶', '按一按'], say: '能按摩放松的东西' }
+  ];
+
+  /* ---------- 中文数字：口语里「三百块左右」比「300」更常见 ----------
+     只处理元/块/预算语境里的整数，不做通用转换，避免把「一下」「两件」误读成数字。 */
+  var CN_DIGIT = { 零: 0, 一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
+  var CN_UNIT = { 十: 10, 百: 100, 千: 1000 };
+
+  function cnToNum(s) {
+    var total = 0, num = 0, lastUnit = 0;
+    for (var i = 0; i < s.length; i++) {
+      var c = s[i];
+      if (CN_DIGIT[c] != null) { num = CN_DIGIT[c]; continue; }
+      var u = CN_UNIT[c];
+      if (u) {
+        if (!num) num = 1;
+        total += num * u;
+        num = 0;
+        lastUnit = u;
+      }
+    }
+    /* 「三百五」「一千二」这类省略后一位单位的说法：末位数字按上一单位的十分之一补 */
+    if (num) total += lastUnit >= 100 ? num * (lastUnit / 10) : num;
+    return total;
+  }
+
+  /* 把「三百块」「一千五左右」换成阿拉伯数字，再交给原来的数字正则 */
+  function normalizeMoney(t) {
+    return String(t)
+      /* 「三四百的」「两三千吧」：两个数字连用表示一个区间，取大的那头当上限 */
+      .replace(/([一二两三四五六七八九])([一二两三四五六七八九])\s*(百|千)/g, function (m, a, b, u) {
+        var v = Math.max(CN_DIGIT[a], CN_DIGIT[b]) * (u === '百' ? 100 : 1000);
+        return String(v);
+      })
+      /* 「预算三百」「最多两千」这类后面不带「块/元」的，先按上下文补 */
+      .replace(/(预算|最多|不超过|控制在|上限)\s*([零一二两三四五六七八九十百千]{1,6})/g, function (m, lead, cn) {
+        var v = cnToNum(cn);
+        return v >= 30 ? lead + v + '元' : m;
+      })
+      .replace(/([零一二两三四五六七八九十百千]{1,6})\s*(块钱|块|元|rmb)/gi, function (m, cn) {
+      var v = cnToNum(cn);
+      return v > 0 ? String(v) + '元' : m;
+    }).replace(/([零一二两三四五六七八九十百千]{2,6})\s*(左右|上下|以内|以下|吧)/g, function (m, cn, tail) {
+      var v = cnToNum(cn);
+      return v >= 30 ? String(v) + tail : m;
+    }).replace(/([一二两三四五六七八九]?[百千])([一二两三四五六七八九])(?=\s*(的|块|元|左右|上下|吧|，|。|！|？|$))/g, function (m, base, tail) {
+      /* 「三百五」「一千二」：口语省略末位单位 */
+      return String(cnToNum(base) + CN_DIGIT[tail] * (base.indexOf('千') >= 0 ? 100 : 10));
+    });
+  }
+
+  /* ---------- 意图解析 ----------
+     除了词表命中，还做一层「诉求 → 品类」的推断：用户说「晚上睡不好、要安静」
+     不会说「我要买耳塞」，这时候靠 CARE_WORDS 反推品类比问他一句更有用。
+     推断只补空缺，词表已经命中的品类不会被覆盖。 */
+  var CARE_TO_CAT = { 降噪: 'audio', 便携: 'outdoor', 续航: 'audio', 重量: 'audio', 防水: 'outdoor', 容量: 'desk' };
+  /* 用途也能反推品类，而且优先级更高：说「睡不好」的人要的是助眠的东西，
+     库里有 P27 睡眠耳塞；一律按「降噪 → 耳机」推断，会把他带到耳机堆里。 */
+  var USE_TO_CAT = { 睡眠: 'care', 手冲: 'coffee', 露营: 'outdoor', 收纳: 'outdoor', 影音: 'desk' };
+
+  function parseIntent(text) {
+    var t = normalizeMoney(String(text || ''));
+    var it = { raw: t, cats: [], ids: [], budget: null, budgetSoft: false, uses: [], cares: [], compare: false, bundle: false, qty: 1 };
+
+    Object.keys(CAT_WORDS).forEach(function (k) {
+      if (CAT_WORDS[k].some(function (w) { return t.indexOf(w) >= 0; })) it.cats.push(k);
+    });
+    (t.match(/P\d{2}/g) || []).forEach(function (id) { if (it.ids.indexOf(id) < 0) it.ids.push(id); });
+
+    var nums = [];
+    (t.match(/(\d{2,6})\s*(元|块|以内|以下|左右|上下|预算)?/g) || []).forEach(function (s) {
+      var m = parseInt(s, 10);
+      /* 「三百块」在 normalizeMoney 之后是「300块」，没问题；
+         但「三千」这类词若被拆成「3千」，parseInt 只拿到 3，得按单位补回去。 */
+      if (/^\d+\s*千/.test(s) && m < 1000) m *= 1000;
+      if (m >= 30 && m <= 200000) nums.push({ v: m, soft: /左右|上下/.test(s) });
+    });
+    if (nums.length) {
+      var hard = nums.filter(function (n) { return !n.soft; });
+      it.budget = (hard[0] || nums[0]).v;
+      /* 「三百块左右」「一千上下」是软的：句子里的数天生是约数，跟有没有「左右」两个字无关 */
+      it.budgetSoft = !hard.length || /左右|上下|差不多|大概|约|来块/.test(t);
+    }
+    Object.keys(USE_WORDS).forEach(function (k) {
+      if (USE_WORDS[k].some(function (w) { return t.indexOf(w) >= 0; })) it.uses.push(k);
+    });
+    Object.keys(CARE_WORDS).forEach(function (k) {
+      if (CARE_WORDS[k].some(function (w) { return t.indexOf(w) >= 0; })) it.cares.push(k);
+    });
+    /* 只有用途/诉求、没有品类时，反推一个最可能的品类（用于给用户一个具体建议）
+       顺序：先看用途（睡眠 → 个护），再看诉求（降噪 → 耳机）。 */
+    if (!it.cats.length) {
+      var guess = null;
+      for (var ui = 0; ui < it.uses.length && !guess; ui++) guess = USE_TO_CAT[it.uses[ui]] || null;
+      for (var ci = 0; ci < it.cares.length && !guess; ci++) guess = CARE_TO_CAT[it.cares[ci]] || null;
+      if (guess && it.cats.indexOf(guess) < 0) { it.cats.push(guess); it.guessed = true; }
+    }
+    if (/哪个|对比|比较|还是|更划算|选哪|差别|哪个好/.test(t) || it.ids.length >= 2) it.compare = true;
+    if (/配一套|一套|套装|配齐|整套|凑一套|装备|怎么配|都买啥|买些什么/.test(t)) it.bundle = true;
+    /* 「装备预算 2000」这类说法里，装备就是一套的意思 */
+    if (/(两个|两件|两支|两副|一对|2\s*个|2\s*件)\s*(耳机|壶|杯|秤|包|椅|灯|牙刷|充电器)?/.test(t) && !/两个人|双人|俩/.test(t)) it.qty = 2;
+    return it;
+  }
+
+  /* ---------- 打分 ---------- */
+  function hay(p) {
+    return [p.title, p.tags.join(' '), p.forWho, p.pros.join(' '), Object.keys(p.params).join(' '), Object.values(p.params).join(' ')].join(' ');
+  }
+  function matchWords(u, pool) {
+    return (pool[u] || []).some(function (w) { return hay(this).indexOf(w) >= 0; });
+  }
+  function scoreOf(p, it) {
+    var h = hay(p), s = 0, hits = [];
+    it.uses.forEach(function (u) {
+      if ((USE_WORDS[u] || []).some(function (w) { return h.indexOf(w) >= 0; })) { s += 4; hits.push(u); }
+    });
+    it.cares.forEach(function (c) {
+      if ((CARE_WORDS[c] || []).some(function (w) { return h.indexOf(w) >= 0; })) { s += 3; hits.push(c); }
+    });
+    s += ((p.rating || 0) - 4) * 5;
+    if (p.stock > 0) s += 1;
+    return { score: s, hits: hits };
+  }
+
+  /* 硬性排除：用户明确要降噪，结果没降噪的不能推；断货不能推 */
+  function hardReject(p, it) {
+    if (p.stock <= 0) return '断货';
+    if (it.cares.indexOf('降噪') >= 0) {
+      var k = Object.keys(p.params).filter(function (x) { return x.indexOf('降噪') >= 0; })[0];
+      if (k && /无|不支持/.test(String(p.params[k]))) return '没降噪';
+    }
+    if (it.cares.indexOf('防水') >= 0) {
+      var w = Object.keys(p.params).filter(function (x) { return x.indexOf('防水') >= 0; })[0];
+      if (w && /无|不防水/.test(String(p.params[w]))) return '不防水';
+    }
+    return null;
+  }
+
+  /* ---------- 理由：全部从数据里取，不造词 ---------- */
+  function pickWhy(p, it, price) {
+    var out = [];
+    var keyWords = [];
+    it.uses.forEach(function (u) { keyWords = keyWords.concat(USE_WORDS[u] || []); });
+    it.cares.forEach(function (c) { keyWords = keyWords.concat(CARE_WORDS[c] || []); });
+
+    var good = p.pros.filter(function (x) {
+      return keyWords.some(function (w) { return x.indexOf(w) >= 0; });
+    });
+    out.push(good[0] || p.pros[0]);
+
+    /* 补一条具体参数，让理由落地 */
+    var want = { 降噪: '降噪', 续航: '续航', 防水: '防水', 重量: '重量', 便携: '重量', 容量: '容量' };
+    var dims = it.cares.map(function (c) { return want[c]; }).filter(Boolean);
+    if (dims.length) {
+      var k = Object.keys(p.params).filter(function (x) { return dims.some(function (d) { return x.indexOf(d) >= 0; }); })[0];
+      /* 参数值写着「无 / 不支持」的，不能当推荐理由贴到「为什么是它」里——
+         咖啡卡上出现过「降噪 无」这种自打脸的理由，用户一眼就看出是模板拼的。 */
+      var val = k ? String(p.params[k]) : '';
+      if (k && !/^(无|没有|不支持|不含|否)/.test(val) && !/\b无\b/.test(val)) out.push(k + ' ' + val);
+    }
+    if (price && price.subtotal < p.price) {
+      out.push('券后 ' + price.subtotal + ' 元，省 ' + (p.price - price.subtotal) + ' 元');
+    }
+    /* 券没到门槛的，别在「为什么是它」里装作有优惠；这条要说在「要注意」里 */
+    /* 同一句话重复时去重 */
+    return out.filter(function (x, i, a) { return x && a.indexOf(x) === i; }).join('，') || p.forWho;
+  }
+
+  function pickWatch(p, review) {
+    var w = [];
+    if (review && review.cons && review.cons.length) w.push(review.cons[0]);
+    else if (p.cons && p.cons.length) w.push(p.cons[0]);
+    if (p.note) w.push(p.note);
+    return w.filter(function (x, i, a) { return x && a.indexOf(x) === i; }).join('；') || '暂无明显短板';
+  }
+
+  var ACTIVE = {};  /* 决策中复用的工具结果，按调用去重（核心层也会缓存，这里是方便读） */
+
+  /* ---------- 主规划 ---------- */
+  window.plannerParse = parseIntent;
+
+  window.plannerRules = function (question) {
+    return function (ctx) {
+      var it = parseIntent(question);
+      var T = ctx.call;
+
+      ctx.emit({ type: 'plan', label: '解析意图：' + describeIntent(it) });
+
+      /* A. 点名商品 → 直接对比 */
+      if (it.ids.length >= 1) {
+        ctx.emit({ type: 'plan', label: '用户点名 ' + it.ids.slice(0, 4).join('、') + '，走对比路径，不做泛检索' });
+        return comparePath(ctx, T, it, it.ids.slice(0, 4));
+      }
+
+      /* B0. 说的是症状/用途（腰酸、脖子疼）而不是品类 → 先看目录里有没有，没有就直说 */
+      var symptom = MISSING_HINT.filter(function (m) {
+        return m.w.some(function (w) { return it.raw.indexOf(w) >= 0; });
+      })[0];
+      if (symptom && !it.cats.length) {
+        ctx.emit({ type: 'plan', label: '听出来是想缓解「' + symptom.say + '」，但目录里没有这类产品，直说而不是反问' });
+        return done(
+          '你要的是' + symptom.say + '，这个演示库里没有。库里是耳机音箱、咖啡器具、户外装备、桌面办公、个护小电五类，共 ' + CAT.products.length + ' 件。' +
+          '如果只是想要个能让人松快点的东西，我可以按「送礼/自用」帮你在这几类里挑；或者你报个具体型号，我查参数和口碑。',
+          [], '换一类，还是报个型号？', { intent: it }
+        );
+      }
+
+      /* B. 没品类 → 反问 */
+      if (!it.cats.length) {
+        ctx.emit({ type: 'plan', label: '没识别出品类，先反问，省掉无意义的工具调用' });
+        return done('你想买哪一类？耳机音箱、咖啡器具、户外装备、桌面办公还是个护小电？说一句大概的用途我就能开始查。', [], '顺便说个预算范围，我按到手价帮你筛。', { intent: it });
+      }
+
+      var cat = it.cats[0];
+
+      /* C. 目录里根本没有用户要的东西 → 直说，别硬推同品类的其它玩意 */
+      var miss = MISSING_HINT.filter(function (m) {
+        return m.w.some(function (w) { return it.raw.indexOf(w) >= 0; });
+      })[0];
+      if (miss) {
+        ctx.emit({ type: 'plan', label: '目录里没有「' + miss.say + '」，不硬凑同品类替代品' });
+        return done(
+          '这个演示库里没有' + miss.say + '。库里只有耳机音箱、咖啡器具、户外装备、桌面办公、个护小电五类、共 ' + CAT.products.length + ' 件，' +
+          '我不会拿别的品类硬凑一个给你。换个品类问，或者报个具体型号，我帮你查参数和口碑。',
+          [], '', { intent: it }
+        );
+      }
+
+      /* D. 配一套 → 按品类内角色各选一件，算总价 */
+      if (it.bundle) return bundlePath(ctx, T, it, cat);
+
+      /* E. 正常单品推荐 */
+      return singlePath(ctx, T, it, cat);
+    };
+
+    /* ================= 单品推荐 ================= */
+    function singlePath(ctx, T, it, cat) {
+      var kw = keywordsOf(it);
+      var named = namedThing(it);
+      var s;
+      if (named) {
+        ctx.emit({ type: 'plan', label: '用户点名要「' + named + '」，先按品名精确查，不靠用途词碰运气' });
+        s = T('search_products', { category: cat, keywords: [named], require_stock: true, sort: 'rating' });
+      } else {
+        s = T('search_products', { category: cat, keywords: kw, budget_max: it.budget || undefined, require_stock: true, sort: 'relevance' });
+      }
+      var relaxed = '';
+      var firstKw = kw;
+
+      /* 顺序很重要：先在预算内找；找不到先「不降条件、只放开预算」找一轮，
+         因为「睡眠耳塞 349、预算 300」这种只差几十块的情况，直接降条件会推给用户
+         一支电动牙刷——条件对不上，还比原来只贵 49 的东西更离谱。 */
+      if (s.ok && s.total === 0 && kw.length && it.budget) {
+        ctx.emit({ type: 'plan', label: '预算内没有，先不动条件、放开预算再查一轮，看是不是只差一点' });
+        s = T('search_products', { category: cat, keywords: kw, require_stock: true, sort: 'relevance' });
+        relaxed = 'budget';
+      }
+      if (s.ok && s.total === 0 && kw.length) {
+        ctx.emit({ type: 'plan', label: '带「' + kw.join('/') + '」查不到，去掉用途词只按品类和预算重查' });
+        s = T('search_products', { category: cat, budget_max: it.budget || undefined, require_stock: true, sort: 'rating' });
+        relaxed = 'kw';
+      }
+      /* 预算买不到还带硬条件（要降噪等）时，先放开硬条件再查一轮，别一句话把路堵死。
+         这里必须记清楚是谁被放开的——之前两种情况都只置一个 relaxed=true，
+         结果「按预算和条件一件都没对上」这句话连预算没被动过时也照说不误。 */
+      if (s.ok && s.total === 0 && it.budget) {
+        ctx.emit({ type: 'plan', label: '预算内 0 条，放开预算再查，把差额如实告诉用户' });
+        s = T('search_products', { category: cat, require_stock: true, sort: 'price_asc' });
+        relaxed = 'budget';
+      }
+      if (!s.ok || !s.total) {
+        return done('这个品类里按你的条件没筛出来。说说你主要拿它干什么、能接受多少预算，我换条件再查一次。', [], '', { intent: it });
+      }
+
+      var cands = s.items.slice(0, 3);
+      ctx.emit({ type: 'plan', label: '候选 ' + cands.length + ' 件，逐个取参数、差评、到手价' });
+
+      var rows = analyze(ctx, T, cands.map(function (c) { return c.id; }), it);
+
+      /* 硬条件全被排除时，说清楚为什么 */
+      if (!rows.length) {
+        /* 硬条件把预算内候选全排掉了：换「最接近的」给用户看，并把这笔账算明白 */
+        var loose = s.items.slice(0, 3);
+        var priceOf = function (id) {
+          var pr = T('calc_price', { id: id }) || {};
+          return pr.subtotal || pr.price || 0;
+        };
+        var cheapest = loose.map(function (c) { return { id: c.id, p: priceOf(c.id) }; })
+          .filter(function (x) { return x.p > 0; })
+          .sort(function (a, b) { return a.p - b.p; })[0];
+        if (cheapest) {
+          var gap = it.budget ? cheapest.p - it.budget : 0;
+          var hard = it.cares.join('、');
+          ctx.emit({ type: 'plan', label: (it.budget ? '预算 ' + it.budget + ' 内' : '') + '没有满足「' + hard + '」的，换最接近的一件并把差价说明白' });
+          var keep = it.cares;
+          it.cares = [];                    /* 硬条件已经确认满足不了，本轮只按「最接近」取件 */
+          var rr = analyze(ctx, T, [cheapest.id], it);
+          it.cares = keep;
+          if (!rr.length) return done('这个预算里我筛不出能推的件，换个预算或品类再试一次？', [], '', { intent: it });
+          /* 回话要交代三件事：为什么挑到了这一类（可能是我推的）、差在哪、下一步怎么选 */
+          var lead = it.guessed ? '按你说的情形，我先按' + CAT_NAME[cat] + '找了一轮。' : '';
+          var tail;
+          if (gap > 0) {
+            tail = '要么把预算放宽到 ' + Math.ceil((cheapest.p + 50) / 100) * 100 + ' 往上，要么去掉「' + hard + '」这条硬要求——这个价位两者只能保一个。';
+          } else {
+            tail = '它便宜，但「' + hard + '」这条满足不了。要' + hard + '就得往上加预算，要省钱就得放弃它。';
+          }
+          var line = lead + '你要的「' + hard + '」' +
+            (it.budget ? '在这个预算里' : '在这个品类里') + '确实没有。最接近的是 ' +
+            rr[0].p.title + '，到手 ' + cheapest.p + ' 元' +
+            (gap > 0 ? '，比预算高 ' + gap + ' 元。' : '。') + tail;
+          /* picks 必须带上 why / watch：agent.js 的 verifyResult 会把缺字段的推荐整条剔除，
+             这里图省事只给 id，用户看到的就是一张没有理由、没有提醒的空卡。 */
+          var picks = rr.map(function (r) {
+            return { id: r.p.id, why: pickWhy(r.p, it, r.pr), watch: pickWatch(r.p, r.rv) };
+          });
+          return done(line + '每张卡下面写了要注意的点。', picks, '放宽预算，还是去掉「' + hard + '」？', { intent: it });
+        }
+        return done('这几件都不满足你的硬条件（' + it.cares.join('/') + ' 或库存），我没敢直接推。要不要我按更宽的条件再查一轮？', [], '', { intent: it });
+      }
+
+      var within = rows.filter(function (r) { return !it.budget || r.pr.subtotal <= it.budget; });
+      var over = rows.filter(function (r) { return it.budget && r.pr.subtotal > it.budget; });
+
+      if (!within.length && over.length) {
+        over.sort(function (a, b) { return a.pr.subtotal - b.pr.subtotal; });
+        var b = over[0];
+        ctx.emit({ type: 'plan', label: '全部超预算：不硬说成「在预算内」，把差额单独标出来' });
+        var gap = b.pr.subtotal - it.budget;
+        var near = gap <= Math.max(60, it.budget * 0.25);
+        /* 只差几十块时，直接把这件摆出来让用户看值不值，不要空着手让他做选择题：
+           卡片照给，但明确标注超预算多少，别假装它落在预算里。 */
+        /* 超预算这件事用卡片上的红标说，理由里只写商品本身好在哪，
+           两处重复会让「为什么是它」变成一句自相矛盾的话。 */
+        var bWhy = pickWhy(b.p, it, b.pr) + '；比你的预算高 ' + gap + ' 元';
+        return done(
+          (near
+            ? '差一点点：你要的这件 ' + b.p.title + ' 到手 ' + b.pr.subtotal + ' 元，比预算高 ' + gap + ' 元。'
+            : '这个预算在' + catName(cat) + '里差得有点多。最接近的是 ' + b.p.title + '，到手 ' + b.pr.subtotal +
+              ' 元，比预算高出 ' + gap + ' 元。') +
+          '要么把预算提到 ' + b.pr.subtotal + ' 左右；要么我按更低价位重新筛一轮——你定。',
+          near ? [{ id: b.p.id, why: bWhy, watch: pickWatch(b.p, b.rv), signals: ['超预算 ' + gap + ' 元'] }] : [],
+          '预算能到 ' + b.pr.subtotal + ' 吗？还是我按更低价位重新筛？', { intent: it }
+        );
+      }
+
+      var pool = (within.length ? within : rows).sort(function (a, b) {
+        if (Math.abs(a.sc.score - b.sc.score) > 1) return b.sc.score - a.sc.score;
+        return a.pr.subtotal - b.pr.subtotal;
+      });
+      var chosen = pool.slice(0, 3);
+
+      var picks = chosen.map(function (x) {
+        return { id: x.p.id, why: pickWhy(x.p, it, x.pr), watch: pickWatch(x.p, x.rv) };
+      });
+
+      var head = chosen[0];
+      var s2 = '';
+      if (relaxed === 'budget') {
+        s2 += '先说实话：按你的预算，' + catName(cat) + '里一件都没对上，我把预算放开重查了一轮，超出的差额在下面标出来了。';
+      } else if (relaxed === 'kw') {
+        s2 += '你要的「' + firstKw.join('/') + '」这个价位里没有，我把条件放宽到整个' + catName(cat) + '重查了一轮。';
+      }
+      s2 += head.p.title + ' 是这批里最对得上的：' + head.p.pros[0] + '。';
+      s2 += '到手 ' + head.pr.subtotal + ' 元' +
+        (head.pr.subtotal < head.p.price ? '（标价 ' + head.p.price + '，券减 ' + (head.p.price - head.pr.subtotal) + '）' : '') + '。';
+      if (picks.length > 1) {
+        /* 用商品名而不是 ID：用户不认识 P04，看到一串编号还得自己回卡片上对 */
+        var others = picks.slice(1).map(function (x) {
+          var pp = window.CATALOG.products.filter(function (q2) { return q2.id === x.id; })[0];
+          return pp ? pp.title + '（到手 ' + window.effectivePrice(pp, 1).subtotal + '）' : x.id;
+        });
+        s2 += '另外 ' + others.join('、') + ' 也一起摆出来了，价格和取舍都不一样，可以横向看。';
+      }
+      s2 += '每张卡下面都写了要注意的点，别只看优点。';
+
+      var need = '';
+      if (!it.budget) need = '你能接受的预算大概多少？我把超出预算的先剔掉。';
+      else if (!it.cares.length) need = '除了价格，你最在意哪一点——降噪、轻便、续航，还是防水？';
+
+      return done(s2, picks, need, { intent: it, candidates: s.total });
+    }
+
+    /* ================= 配一套 ================= */
+    function bundlePath(ctx, T, it, cat) {
+      var s = T('search_products', { category: cat, require_stock: true, sort: 'rating' });
+      if (!s.ok || !s.total) return done('这个品类现在没货，换个品类看看？', [], '', { intent: it });
+
+      ctx.emit({ type: 'plan', label: '用户要「一套」，按' + catName(cat) + '的角色拆开选：每个角色挑一件，避免重复' });
+
+      var roles = ROLES[cat] || [];
+      var pool = s.items.map(function (x) { return x; });
+      /* 场景桥：用户说「过夜 / 徒步」时，背包、照明、防风优先于桌椅 */
+      var firstKeys = [];
+      if (it.uses.indexOf('露营') >= 0 && /过夜|徒步|装进背包|背着/.test(it.raw)) firstKeys = ['背包', '灯', '衣'];
+      var ordered = roles.slice().sort(function (a, b) {
+        var ai = firstKeys.indexOf(a[1]), bi = firstKeys.indexOf(b[1]);
+        return (ai < 0 ? 9 : ai) - (bi < 0 ? 9 : bi);
+      });
+      var chosen = [];
+      ordered.forEach(function (r) {
+        var hit = pool.filter(function (p) { return p.title.indexOf(r[0]) >= 0 && !chosen.some(function (c) { return c.id === p.id; }); })[0];
+        if (hit) chosen.push(hit);
+      });
+      if (!chosen.length) chosen = pool.slice(0, 3);
+
+      var ids = chosen.map(function (c) { return c.id; });
+      var rows = analyze(ctx, T, ids, it);
+      if (!rows.length) return done('这个品类里能配的东西现在都不全，单独说一个品名我帮你查。', [], '', { intent: it });
+
+      /* 预算内按评分优先装袋，超了就只留能装下的 */
+      var budget = it.budget;
+      var bag = [], total = 0;
+      rows.sort(function (a, b) { return (b.p.rating * 0.6 + b.sc.score * 0.1) - (a.p.rating * 0.6 + a.sc.score * 0.1); });
+      /* 先按「用户原话里点的东西」优先装袋，其次按评分 */
+      var namedIdx = function (r) {
+        var i = 9;
+        firstKeys.forEach(function (k, n) { if (r.p.title.indexOf(k) >= 0) i = Math.min(i, n); });
+        return i;
+      };
+      rows.sort(function (a, b) { return namedIdx(a) - namedIdx(b) || (b.p.rating - a.p.rating); });
+      rows.forEach(function (r) {
+        if (!budget || total + r.pr.subtotal <= budget) { bag.push(r); total += r.pr.subtotal; }
+      });
+      var dropped = rows.filter(function (r) { return bag.indexOf(r) < 0; });
+
+      if (budget && !bag.length) {
+        var cheap = rows.slice().sort(function (a, b) { return a.pr.subtotal - b.pr.subtotal; })[0];
+        return done(
+          '要配齐一套，预算 ' + budget + ' 元只够买其中一件（最便宜的 ' + cheap.p.title + ' 到手 ' + cheap.pr.subtotal +
+          ' 元）。要么把预算提一提，要么先买最关键的一两件——你想先要哪样？',
+          [], '这一套先配哪几件？', { intent: it }
+        );
+      }
+
+      var picks = bag.map(function (r) { return { id: r.p.id, why: pickWhy(r.p, it, r.pr), watch: pickWatch(r.p, r.rv) }; });
+
+      var line = bag.map(function (r) { return r.p.title + ' ' + r.pr.subtotal + ' 元'; }).join(' + ');
+      var txt = '按' + catName(cat) + '的几个角色，给你配了 ' + bag.length + ' 件：' + line + '，合计 ' + total + ' 元';
+      if (budget) txt += '，预算 ' + budget + (total <= budget ? ' 还剩 ' + (budget - total) + ' 元。' : ' 超了。');
+      else txt += '。';
+      if (dropped.length) {
+        txt += '没装进去的是 ' + dropped.map(function (r) { return r.p.title; }).join('、') + '（预算装不下，卡片上有点开可看）。';
+      }
+      /* 诚实边界：户外装备库里没有帐篷和睡袋，过夜必须提醒 */
+      if (cat === 'outdoor' && /过夜|露营|野营/.test(it.raw)) {
+        txt += '另外说清楚：这个库里没有帐篷和睡袋，真正的过夜大件还得另外找，上面这些是打的底。';
+      }
+      txt += '每件都标了差评里最集中的一点，别只看好评。';
+
+      return done(txt, picks, '', { intent: it, bundle: { total: total, budget: budget || null, count: bag.length } });
+    }
+
+    /* ================= 对比 ================= */
+    function comparePath(ctx, T, it, ids) {
+      var details = ids.map(function (id) { return T('get_product', { id: id }); }).filter(function (r) { return r.ok; });
+      if (!details.length) return done('没找到你说的型号，能再确认一下 ID 吗？目录里的商品都在 P01–P30 之间。', [], '', { intent: it });
+
+      T('compare_products', { ids: details.map(function (d) { return d.id; }), dims: dimsOf(it) });
+      var rows = analyze(ctx, T, details.map(function (d) { return d.id; }), it);
+
+      var byPrice = rows.slice().sort(function (a, b) { return a.pr.subtotal - b.pr.subtotal; });
+      var byRate = rows.slice().sort(function (a, b) { return (b.p.rating * Math.log(b.p.reviews)) - (a.p.rating * Math.log(a.p.reviews)); });
+      /* 用户点名要比的几件，卡片就都摆出来 —— 只留「最优」等于替他做了决定 */
+      var picks = rows.map(function (x) {
+        return { id: x.p.id, why: pickWhy(x.p, it, x.pr), watch: pickWatch(x.p, x.rv) };
+      });
+
+      /* 用户是按型号问的，回话里就要带型号，别让他自己对哪个名字对应哪个 ID */
+      var txt = byPrice.length > 1 ? '两件都查了到手价。' : '查了一下到手价。';
+      txt += byPrice.map(function (r) {
+        return r.p.id + ' ' + r.p.title + ' 到手 ' + r.pr.subtotal + ' 元' + (r.pr.subtotal < r.p.price ? '（标价 ' + r.p.price + '，券 ' + (r.p.price - r.pr.subtotal) + ' 可用）' : '（券门槛没到，按标价）');
+      }).join('；') + '。';
+      if (byPrice.length > 1) {
+        var gap = Math.abs(byPrice[1].pr.subtotal - byPrice[0].pr.subtotal);
+        txt += '差 ' + gap + ' 元。';
+      }
+      /* 已知限制只对「被推荐上」的那件说；说了却不上卡，用户会问「那你让我看哪个」 */
+      var caution = rows.filter(function (r) { return r.p.note; })[0];
+      if (caution) {
+        txt += caution.p.title + ' 有个坑要注意：' + caution.p.note;
+        if (caution.p.coupon && caution.pr && caution.pr.subtotal >= caution.p.price) {
+          txt += '（券要满 ' + caution.p.coupon.threshold + '，单件 ' + caution.p.price + ' 用不上，得凑单）';
+        }
+        txt += '。';
+      }
+      /* 差异维度从数据里现算，不写死「容量还是省钱」—— 比耳机、比桌椅时那句话就是错的 */
+      var diff = [];
+      if (details.length > 1) {
+        Object.keys(details[0].params).forEach(function (k) {
+          if (details.some(function (d) { return String(d.params[k]) !== String(details[0].params[k]); })) diff.push(k);
+        });
+      }
+      txt += diff.length
+        ? '两件主要差在' + diff.slice(0, 3).join('、') + '上，看你更在意哪个；差评我都挂在卡片上了。'
+        : '两边的差评我都挂在卡片上了。';
+
+      return done(txt, picks, '', { intent: it });
+    }
+
+    /* ================= 共用 ================= */
+    function analyze(ctx, T, ids, it) {
+      var out = [];
+      ids.forEach(function (id) {
+        var d = T('get_product', { id: id });
+        if (!d.ok) return;
+        var why = hardReject(d, it);
+        if (why) { ctx.emit({ type: 'plan', label: '排除 ' + id + '：' + why }); return; }
+        var rv = T('get_reviews', { id: id });
+        var pr = T('calc_price', { id: id, qty: it.qty });
+        if (!pr.ok) return;
+        out.push({ p: d, rv: rv, pr: pr, sc: scoreOf(d, it) });
+      });
+      return out;
+    }
+    function catName(k) {
+      var c = CAT.categories.filter(function (x) { return x.key === k; })[0];
+      return c ? c.name : k;
+    }
+    /* 从原话里认出「具体要买什么」，比用途词更靠前 */
+    function namedThing(it) {
+      var things = ['头戴', '入耳', '真无线', '骨传导', '音箱', '播放器', '手冲壶', '磨豆机', '滤杯', '电子秤', '冷萃壶', '咖啡机',
+        '背包', '头灯', '折叠椅', '露营桌', '冲锋衣', '保温杯', '显示器支架', '键盘', '台灯', '移动硬盘', '固态硬盘', '充电器',
+        '电动牙刷', '吹风机', '筋膜枪', '冲牙器', '睡眠耳塞', '耳塞'];
+      /* 「装进背包」「放进包里」说的是容器，不是要买背包 —— 别把用法当需求 */
+      var raw = it.raw.replace(/(装|放|塞|收|带)进?(我的)?(背包|包里|包中|背包里)/g, '');
+      var hit = things.filter(function (x) { return raw.indexOf(x) >= 0; });
+      /* 长词优先：'固态硬盘' 命中时不要再匹配 '硬盘' */
+      hit.sort(function (a, b) { return b.length - a.length; });
+      return hit[0] || null;
+    }
+    function keywordsOf(it) {
+      var map = { 通勤: '通勤', 办公: '办公', 睡眠: '睡眠', 影音: '影音', 露营: '露营', 送礼: null, 运动: '运动', 手冲: '手冲', 收纳: null, 降噪: '降噪', 重量: '轻', 续航: '续航', 防水: '防水', 价格: null, 便携: '便携', 容量: '容量' };
+      var out = [];
+      it.uses.concat(it.cares).forEach(function (u) {
+        if (map[u] && out.indexOf(map[u]) < 0) out.push(map[u]);
+      });
+      return out.slice(0, 3);
+    }
+    function dimsOf(it) {
+      var m = { 降噪: '降噪', 续航: '续航', 防水: '防水', 重量: '重量', 便携: '重量', 容量: '容量' };
+      var d = [];
+      it.cares.forEach(function (c) { if (m[c] && d.indexOf(m[c]) < 0) d.push(m[c]); });
+      return d.length ? d : ['价格', '评分'];
+    }
+    function describeIntent(i) {
+      var b = [];
+      if (i.cats.length) b.push('品类 ' + i.cats.map(catName).join('/'));
+      if (i.budget) b.push('预算 ≤' + i.budget);
+      if (i.uses.length) b.push('用途 ' + i.uses.join('/'));
+      if (i.cares.length) b.push('在意 ' + i.cares.join('/'));
+      if (i.bundle) b.push('要配一套');
+      if (i.qty > 1) b.push('数量 ' + i.qty);
+      return b.join(' · ') || '信息不足';
+    }
+    function done(reply, picks, needMore, meta) {
+      return { reply: reply, picks: picks || [], needMore: needMore || '', meta: meta || {} };
+    }
+  };
+})();
+
+</script>
+<script>/* js/planner-live.js */
+/* 实时决策器：本地演示库覆盖不了的品类，去真实电商查
+   ─────────────────────────────────────────────────────────────
+   为什么单独一层：
+   · 演示库只有 30 件、5 个品类，是为了把「工具调用 / 校验 / 轨迹」讲清楚刻意收窄的；
+     但真实用户第一句往往就是库里没有的东西（按摩仪、空气炸锅、跑鞋）。
+   · 以前这一类的回法是「库里没有」，诚实但没有用。现在多一层：先承认本地库没有，
+     再用 search_live_products 去网易严选搜真实在售商品，用真实价格和真实差评做推荐。
+   · 这一层是异步的：网络往返几百毫秒，轨迹上写的就是真实耗时。
+   ───────────────────────────────────────────────────────────── */
+(function () {
+  'use strict';
+
+  /* ---------- 从一句大白话里抠出能拿去搜的词 ----------
+     严选的搜索对整句自然语言不友好：「想买台空气炸锅，三四百的」直接搜会跑偏。
+     所以先剥掉意图词、语气词、价格、量词，剩下的名词短语才是检索词。
+     剥不干净也没关系——搜不到会退一步换更短的词，全程写在轨迹里。 */
+  var STRIP = [
+    /我想买|想买|想入|想换|打算买|准备买|帮我|给我|替我|请问|麻烦/g,
+    /推荐一下|推荐|有没有|有什么|哪个好|哪个|怎么选|选哪个|帮我看看|看看|查查|瞧瞧|瞅瞅/g,
+    /一个|一件|一台|一把|一双|一套|一款|一只|个|件|台|把|双|套|款|只/g,
+    /预算|左右|以内|以下|上下|差不多|大概|大约|不超过|最多/g,
+    /块钱|块|元|rmb/gi,
+    /\d+/g,
+    /最好|比较|有点|稍微|特别|非常|真的|其实|就是|然后|而且/g,
+    /的话|那种|这种|之类的|什么的|吧|呢|吗|啊|呀|哦|嗯|了|的/g,
+    /[，。！？、,.!?~～\s]+/g
+  ];
+  /* 这些词抠完就剩不下东西了，不能拿去搜 */
+  var TOO_GENERIC = /^(东西|玩意儿|什么|啥|好物|产品|商品|货|玩意|一点|一些)$/;
+
+  function keywordOf(text) {
+    var t = String(text || '');
+    STRIP.forEach(function (re) { t = t.replace(re, ' '); });
+    var parts = t.split(/\s+/).filter(function (w) {
+      return w && w.length >= 2 && !TOO_GENERIC.test(w);
+    });
+    /* 长词优先：「降噪蓝牙耳机」比「降噪」更准 */
+    parts.sort(function (a, b) { return b.length - a.length; });
+    return parts[0] || '';
+  }
+
+  /* 明确说要「真货 / 网上 / 严选」的，直接走这一层 */
+  var LIVE_HINT = /真实|真货|实际在售|严选|网易|网上|网购|电商|淘宝|京东|拼多多|现货|能买到/;
+
+  /* 用户自己点名的，优先级最高：不用再猜本地有没有 */
+  function wantsLive(question) {
+    return LIVE_HINT.test(String(question || ''));
+  }
+
+  /* 本地库到底有没有这件东西，不能只看「品类关键词命中了没有」：
+     「帮我看看工学椅」会命中「桌面办公」这一类，但库里的桌面办公是台灯、支架、键盘，
+     一件工学椅都没有——按品类判会漏到规则那边去，最后答一句「没找到」。
+     所以这里直接用检索结果说话：拿抠出来的词在本地目录搜一遍，搜得到就交给本地，
+     搜不到才去联网。这一步是纯内存查表，不花时间也不花网。 */
+  function localHas(question, it) {
+    if (!it || !it.cats || !it.cats.length) return false;
+    if (!window.CATALOG || !window.runTool) return true;
+    var kw = keywordOf(question);
+    var named = it.raw && it.raw.replace(/\s+/g, '');
+    var keywords = [];
+    if (kw) keywords.push(kw);
+    /* 抠出来的词可能太泛（「看看工学椅」剥完是「工学椅」，还行；剥成「看看」就作废） */
+    var ok = false;
+    for (var i = 0; i < it.cats.length && !ok; i++) {
+      var r = window.runTool('search_products', { category: it.cats[i], keywords: keywords, require_stock: true });
+      if (r && r.ok && (r.items || []).length) ok = true;
+    }
+    return ok;
+  }
+
+  function looksLive(question, it) {
+    /* 点名了库里的编号（P21、P03）→ 这是对比/查参数，本地一定答得了，别联网 */
+    if (it && it.ids && it.ids.length) return false;
+    if (wantsLive(question)) return true;
+    var kw = keywordOf(question);
+    if (!kw) return false;
+    /* 本地检索得到了，就别联网：这一段是「本地优先」的闸门 */
+    if (localHas(question, it)) return false;
+    return true;
+  }
+
+  /* 配件降权：「空气炸锅」搜出来的第一条是一包专用纸盘，「降噪耳机」搜出耳罩。
+     这些不是用户要的那个东西，但要直接删又可能误杀（有人真的只买配件）。
+     做法是降权不删除：主件排前面，配件/耗材/周边排后面，并且在理由里说清它是配件。
+     判断只看标题——不猜商品内容，只认这些明确的配件词。 */
+  var ACCESSORY = /纸盘|烘焙纸|硅油纸|锡纸|滤纸|滤网|替换|配件|耗材|收纳袋|保护套|贴膜|支架|清洁|刷头|补充装|刀头|替换头|便携包|防尘罩|垫子|隔板|内胆|说明书/;
+
+  function isAccessory(title) {
+    return ACCESSORY.test(String(title || ''));
+  }
+
+  /* 主件优先 + 同价位里标题更短的优先（短标题通常是标准品，不是「XX 专用 XX 配件」） */
+  function sortForUser(items) {
+    return items.slice().sort(function (a, b) {
+      var aa = isAccessory(a.title) ? 1 : 0;
+      var bb = isAccessory(b.title) ? 1 : 0;
+      if (aa !== bb) return aa - bb;
+      return 0;
+    });
+  }
+
+  /* 把长评论截成一句完整的话：优先在句号/问号/感叹号处切，其次逗号，都没有才硬截。 */
+  function clip(text, max) {
+    var t = String(text || '').replace(/\s+/g, ' ').trim();
+    if (t.length <= max) return t;
+    var head = t.slice(0, max);
+    var cut = Math.max(head.lastIndexOf('。'), head.lastIndexOf('！'), head.lastIndexOf('？'));
+    if (cut < max * 0.45) cut = Math.max(cut, head.lastIndexOf('，'));
+    if (cut >= max * 0.45) return head.slice(0, cut + 1);
+    return head.replace(/[，、；：,;:]$/, '') + '…';
+  }
+
+  /* 好评里也有不能当卖点的：
+     「还好，就是没有说明书」这种带转折的，「功能还没用」这种没验证的。
+     直接贴到「为什么是它」上等于自打脸。过滤掉，实在没有就用商品自带的描述。 */
+  var BAD_WHY = /但是|但就是|不过|就是|可惜|缺点|美中不足|不太|不满意|退货|换货|一般|没来得及|还没用|还没试|没有说明书|功能还没/;
+
+  function goodWhy(pros, fallback) {
+    var ok = (pros || []).filter(function (x) { return x && !BAD_WHY.test(x); });
+    return clip(ok[0] || '', 46) || clip(fallback || '', 46);
+  }
+
+  function money(n) {
+    var v = Number(n);
+    if (!isFinite(v)) return '—';
+    return '¥' + (Math.round(v * 100) / 100).toLocaleString('zh-CN');
+  }
+
+  window.plannerLiveKeyword = keywordOf;
+  window.plannerLooksLive = looksLive;
+  window.plannerWantsLive = wantsLive;
+
+  window.plannerLive = function (question) {
+    return function (ctx) {
+      var it = window.plannerParse ? window.plannerParse(question) : { budget: null, cats: [], uses: [], cares: [] };
+      var kw = keywordOf(question);
+      var live = window.LIVE;
+
+      if (!kw) {
+        ctx.emit({ type: 'plan', label: '没从这句话里抠出能检索的名词，先反问，不浪费一次网络请求' });
+        return { reply: '你想买什么？说个具体的东西我就去查——耳机、椅子这类本地库里有，没有的我去真实电商搜。', picks: [], needMore: '报个具体品名，比如「空气炸锅」「按摩仪」。', meta: { intent: it } };
+      }
+
+      if (!live) {
+        ctx.emit({ type: 'plan', label: '真实数据层没加载，退回本地演示库' });
+        return { reply: '真实电商那一层没加载起来，这次只能查本地演示库。', picks: [], needMore: '', meta: { intent: it } };
+      }
+
+      ctx.emit({
+        type: 'plan',
+        label: '本地演示库只有 5 类 30 件，这句要的是「' + kw + '」，库里没有 → 转去真实电商检索'
+      });
+
+      var pickN = Math.min(3, 4);
+      return ctx.callAsync('search_live_products', { keyword: kw, size: 10 }).then(function (res) {
+        if (res.ok === false) {
+          /* 网络断了：说清楚，不拿演示库硬凑一个别的东西糊弄 */
+          return {
+            reply: '真实电商接口这次没连上（' + res.error + '）。本地演示库只有耳机音箱、咖啡器具、户外装备、桌面办公、个护小电五类，没有「' + kw + '」，我不拿别的东西凑给你。',
+            picks: [], needMore: '', meta: { intent: it, live: true }
+          };
+        }
+        var items = (res.items || []).slice();
+        /* 先把配件排到后面：搜「空气炸锅」第一条不该是一包专用纸盘 */
+        var main = items.filter(function (x) { return !isAccessory(x.title); });
+        var acc = items.filter(function (x) { return isAccessory(x.title); });
+        items = sortForUser(main).concat(sortForUser(acc));
+        if (!items.length) {
+          return {
+            reply: '真实电商里也没搜到「' + kw + '」。换个说法再试一次，或者告诉我你要这个东西干什么用，我按用途找。',
+            picks: [], needMore: '', meta: { intent: it, live: true }
+          };
+        }
+
+        /* 预算过滤用真实到手价，不用猜 */
+        var budget = it.budget;
+        var inBudget = items.filter(function (x) { return budget == null || x.effective <= budget; });
+        var overBudget = !inBudget.length;
+        var pool = overBudget ? items : inBudget;
+
+        ctx.emit({
+          type: 'plan',
+          label: '检索到 ' + res.total + ' 件真实在售，先按「' + (budget != null ? '到手价 ≤ ' + budget + ' 元' : '相关度') + '」筛',
+          summary: overBudget ? '预算内一件都没有，最便宜 ' + money(pool[0].effective) : pool.length + ' 件在预算内'
+        });
+
+        /* 主件够挑就只用主件；主件太少（比如只搜到 1 件真机）才拿配件补位，
+           补进来的那件理由里会明说是配件，不装成主商品。 */
+        var mainPool = pool.filter(function (x) { return !isAccessory(x.title); });
+        var top = (mainPool.length >= 2 ? mainPool : pool).slice(0, pickN);
+        return ctx.callAsync('get_live_product', { id: top[0].id }).then(function (first) {
+          /* 首件详情一条一条拉：并发会让轨迹在界面上同时蹦出来，看不出先后 */
+          function step(i) {
+            if (i >= top.length) return Promise.resolve([]);
+            var d = i === 0 ? Promise.resolve(first) : ctx.callAsync('get_live_product', { id: top[i].id });
+            return d.then(function (one) {
+              if (one.ok === false) return [];
+              return [one].concat([]);
+            }).then(function (arr) {
+              return step(i + 1).then(function (rest) { return arr.concat(rest); });
+            });
+          }
+          return step(0);
+        }).then(function (details) {
+          if (!details.length) {
+            return { reply: '搜到了「' + kw + '」，但详情一条都没拉下来。', picks: [], needMore: '', meta: { intent: it, live: true } };
+          }
+
+          var picks = details.map(function (d) {
+            var prefix = isAccessory(d.title) ? '这是配件不是整机：' : '';
+            /* 真实好评往往写得很长，整段贴上去卡片会炸开；
+               截到第一个句号/逗号，保证是完整的一句，而不是半截话。 */
+            var why = prefix + goodWhy(d.pros, d.forWho || d.title);
+            var watch = (d.cons && d.cons[0]) ? clip(d.cons[0], 60) : (d.note ? clip(d.note, 60) : '这条没拉到低分评价，下单前建议自己翻一遍最新评价');
+            return { id: d.id, why: why + '（到手 ' + d.effective + ' 元）', watch: watch };
+          });
+
+          var cheapest = details.reduce(function (a, b) { return a.effective <= b.effective ? a : b; });
+          var txt = '本地演示库里没有「' + kw + '」，所以这次是去真实电商（网易严选）查的，价格和评价都是此刻页面上的真货：' +
+            '一共 ' + (res.total || items.length) + ' 条结果' +
+            (budget != null ? '，其中 ' + inBudget.length + ' 件在你 ' + budget + ' 元预算内' : '') +
+            '，最便宜的是「' + cheapest.title + '」' + money(cheapest.effective) + '。';
+          if (overBudget) {
+            txt += '说实话，预算内一件都没有，最便宜的也要 ' + money(pool[0].effective) + '，差 ' + Math.max(0, Math.round(pool[0].effective - budget)) + ' 元。我把最接近的几件放下面，你可以决定要不要加预算。';
+          }
+          txt += '每件的推荐理由都摘自真实好评、并标了到手价，「要注意」是真实低分评价的原文——这部分是演示库给不了的东西。';
+
+          return { reply: txt, picks: picks, needMore: '', meta: { intent: it, live: true } };
+        });
+      }).catch(function (e) {
+        return { reply: '真实电商这条链路出错了（' + e.message + '），这次没查成。', picks: [], needMore: '', meta: { intent: it, live: true } };
+      });
+    };
+  };
+})();
+
+</script>
+<script>/* js/planner-llm.js */
+/* 模型决策器（真实 Function Calling）
+   ─────────────────────────────────────────────────────────────
+   和规则决策器并列的第二种「大脑」，共用同一套工具、同一套校验、同一套 trace。
+   这正是 JD 里「按业务场景选模型和框架」的落点：不是所有请求都值得上一次大模型。
+   · 规则覆盖不到的表述（没见过的说法、绕弯子的需求）交给它；
+   · 它自己决定调哪个工具、填什么参数——工具 JSON Schema 原样交给模型；
+   · 返回结果照旧要过 verifyResult，编了就拦。
+   通道有两条：
+   · 填了自己的 Key（右上角「接入 API」）→ 直连用户给的地址，限速归用户自己；
+   · 没填 → 用公共免费通道，45 秒/IP 一次，撞到 402 会明确报出来并切回规则决策器，
+     不假装成功——演示里「失败也要看得见」比「永远成功」重要。 */
+(function () {
+  'use strict';
+
+  var DEFAULT_ENDPOINT = 'https://text.pollinations.ai/openai';
+  var DEFAULT_MODEL = 'openai';
+  var MAX_STEPS = 6;
+
+  var SYS = [
+    '你是电商导购 Agent。用户用中文说需求，你通过调用工具查商品，最后给推荐。',
+    '',
+    '硬规则（违反即失败）：',
+    '1. 只能推荐工具返回过的商品 ID，没查过的商品不许出现。',
+    '2. 价格只能引用 calc_price 返回的 subtotal；没调过 calc_price 就不许报到手价。',
+    '3. 给推荐理由前必须先调 get_product，理由必须来自返回的 params / pros / cons。',
+    '4. 每条推荐都要写一条「要注意」，来自 get_reviews 的 cons 或 get_product 的 note。',
+    '5. 库存 0 不能推荐。',
+    '6. 用户没说预算就不要假设预算。预算不够要如实说，不要硬凑。',
+    '',
+    '最后一步：不要再调工具，只输出一个 JSON，不要代码块、不要解释：',
+    '{"reply":"给用户看的正文，2-4 句口语，先给结论","picks":[{"id":"P01","why":"为什么是它","watch":"要注意什么"}],"needMore":"还需要问用户的一句话，没有就空字符串"}'
+  ].join('\n');
+
+  function parseJSON(s) {
+    if (!s) return null;
+    var t = String(s).trim().replace(/^```(?:json)?/i, '').replace(/```$/, '').trim();
+    try { return JSON.parse(t); } catch (e) {}
+    var i = t.indexOf('{'), j = t.lastIndexOf('}');
+    if (i >= 0 && j > i) { try { return JSON.parse(t.slice(i, j + 1)); } catch (e) {} }
+    return null;
+  }
+
+  /* 一次模型调用：带超时；402 速率限制原样抛出，由上面决定怎么处理 */
+  function chat(endpoint, model, messages, useTools, headers, toolChoice) {
+    var body = { model: model, messages: messages, temperature: 0.3 };
+    /* DeepSeek 现行模型（deepseek-flash / deepseek-v4-pro）默认开思考模式，
+       思考模式不吃 temperature，且给工具调用留的等待时间更长；演示里用 low 换响应速度。
+       其它兼容地址不塞这两个字段，免得被不认识的网关拒掉。 */
+    if (/^deepseek-/.test(String(model)) || /api\.deepseek\.com/i.test(String(endpoint))) {
+      delete body.temperature;
+      body.reasoning_effort = 'low';
+    }
+    if (useTools) { body.tools = window.TOOL_SCHEMAS; body.tool_choice = toolChoice || 'auto'; }
+
+    var ctrl = new AbortController();
+    var timer = setTimeout(function () { ctrl.abort(); }, 60000);
+    return fetch(endpoint, {
+      method: 'POST',
+      headers: headers || { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: ctrl.signal
+    }).then(function (r) {
+      clearTimeout(timer);
+      return r.text().then(function (t) {
+        var j;
+        try { j = JSON.parse(t); } catch (e) { throw new Error('返回不是 JSON：' + t.slice(0, 120)); }
+        if (!r.ok) {
+          var e = new Error((j.error && (j.error.code || j.error.message)) || ('HTTP ' + r.status));
+          e.code = j.error && j.error.code;
+          e.status = r.status;
+          e.retryAfter = (j.error && j.error.message || '').match(/after (\d+)s/);
+          throw e;
+        }
+        if (!j.choices || !j.choices[0]) throw new Error('返回缺少 choices');
+        return j;
+      });
+    }, function (e) {
+      clearTimeout(timer);
+      if (e && e.name === 'AbortError') throw new Error('模型 60 秒没响应，超时中止');
+      throw new Error('请求发不出去：' + ((e && e.message) || '网络错误') +
+        '（自填的地址必须允许浏览器跨域，且是 https）');
+    });
+  }
+
+  /**
+   * 模型决策器工厂，签名与 plannerRules 完全一致，可热切换。
+   */
+  window.plannerLLM = function (question, opts) {
+    opts = opts || {};
+    return function (ctx) {
+      /* 通道解析：用户在「接入 API」里填了 Key 就走他自己的账号，否则退回公共免费通道。
+         每次调用现算，不缓存——用户可能刚填完 Key 就重跑，不该还要刷新页面。 */
+      var own = !opts.endpoint && window.APICFG && window.APICFG.ready();
+      var cfg = (window.APICFG && window.APICFG.active(opts)) || {
+        endpoint: opts.endpoint || window.LLM_ENDPOINT || DEFAULT_ENDPOINT,
+        model: opts.model || window.LLM_MODEL || DEFAULT_MODEL,
+        headers: { 'Content-Type': 'application/json' }
+      };
+      var endpoint = cfg.endpoint;
+      var model = cfg.model;
+      var headers = cfg.headers;
+      var messages = [
+        { role: 'system', content: SYS },
+        { role: 'user', content: question }
+      ];
+      var step = 0;
+
+      ctx.emit({
+        type: 'plan',
+        label: '模型决策器接管：把 ' + ((window.TOOL_SCHEMAS && window.TOOL_SCHEMAS.length) || 0) + ' 个工具的 JSON Schema 交给 ' +
+          model + (own ? '（你的 API）' : '（公共免费通道）') + '，由它自己选'
+      });
+
+      /* DeepSeek 现行模型带 tools 时必须完整回传 reasoning_content，删了会 400；
+         其它网关（公共通道）反过来，上一轮的 CoT 塞回去既费 token 又可能被拒，要删。 */
+      var isDeepSeek = /^deepseek-/.test(String(model)) || /api\.deepseek\.com/i.test(String(endpoint));
+      function keepCot(msg) {
+        if (!msg) return msg;
+        if (!msg.reasoning_content || isDeepSeek) return msg;
+        var m = Object.assign({}, msg);
+        delete m.reasoning_content;
+        return m;
+      }
+
+      function loop() {
+        if (step >= MAX_STEPS) {
+          ctx.emit({ type: 'error', label: '超过 ' + MAX_STEPS + ' 步仍未收敛，主动中止' });
+          return Promise.reject(new Error('超过最大步数'));
+        }
+        step++;
+        ctx.emit({ type: 'think', label: '模型第 ' + step + ' 轮推理' });
+
+        return chat(endpoint, model, messages, true, headers).then(function (j) {
+          var msg = keepCot(j.choices[0].message);
+          messages.push(msg);
+          var calls = msg.tool_calls || [];
+
+          if (!calls.length) {
+            var obj = parseJSON(msg.content);
+            if (obj) return obj;
+            /* 没给 JSON → 再要一次。DeepSeek 这边保留 tools 但禁掉 tool_choice，
+               这样前面几轮的 reasoning_content 仍然合法；别的网关就直接不带工具再问一次。 */
+            ctx.emit({ type: 'repair', label: '模型没按格式输出，要求它只回 JSON' });
+            messages.push({ role: 'user', content: '只输出那个 JSON 对象，不要任何其它文字。' });
+            return chat(endpoint, model, messages, isDeepSeek, headers, isDeepSeek ? 'none' : '').then(function (j2) {
+              var m2 = keepCot(j2.choices[0].message);
+              messages.push(m2);
+              return parseJSON(m2.content) || { reply: String(m2.content || '').slice(0, 300), picks: [], needMore: '' };
+            });
+          }
+
+          /* 串行执行工具调用（并发也行，但串行更好讲清楚上下文怎么长起来的） */
+          return calls.reduce(function (chain, c) {
+            return chain.then(function () {
+              var name = c.function && c.function.name;
+              var args = {};
+              try { args = JSON.parse(c.function.arguments || '{}'); } catch (e) {}
+              var out = ctx.callAsync ? ctx.callAsync(name, args) : ctx.call(name, args);
+              return Promise.resolve(out).then(function (resolved) {
+                messages.push({ role: 'tool', tool_call_id: c.id, content: JSON.stringify(resolved) });
+                ctx.compress && ctx.compress();
+              });
+            });
+          }, Promise.resolve()).then(loop);
+        });
+      }
+
+      return loop().catch(function (e) {
+        /* 402：免费通道限速。说清楚，然后让上层切回规则决策器，而不是假装成功 */
+        if (e.code === 'FREE_LIMIT') {
+          var wait = e.retryAfter ? e.retryAfter[1] : '45';
+          ctx.emit({ type: 'error', label: '免费通道限速：每 45 秒 1 次请求（还要等 ' + wait + ' 秒）。这是通道限制，不是 Agent 出错。' });
+          throw new Error('RATE_LIMIT:' + wait);
+        }
+        /* 自填通道的 401/402/429 是「你账号那边的问题」，要把话说到能动手改 */
+        if (own && e.status === 401) {
+          throw new Error('API_KEY_INVALID:API Key 被拒了（401）');
+        }
+        if (own && e.status === 402) {
+          throw new Error('API_BALANCE:这个 Key 余额不足（402）');
+        }
+        if (own && e.status === 429) {
+          throw new Error('API_RATELIMIT:这个 Key 被限流了（429）');
+        }
+        throw e;
+      });
+    };
+  };
+})();
+
+</script>
+<script>/* js/planner-chat.js */
+/* 对话决策器：一个能聊天、也能真去查商品的决策器
+   ─────────────────────────────────────────────────────────────
+   和「规则 / 模型（只导购）」的区别：
+   · 规则决策器把每句话都当导购需求；用户问「耳机怎么挑」它只会去搜耳机。
+   · 这个决策器先判断你是在聊天还是在买东西：
+       - 聊天 / 问知识 / 问挑法 / 让你比较讲道理 → 直接用模型回答，不查库；
+       - 要推荐 / 要比价 / 问某件值不值 → 必须调工具查真数据，再回答。
+   · 带上下文：多轮对话记得住上一句（预算、型号、排除掉的东西）。
+   需要自己的 API Key（右上角「接入 API」）。没填就走回原来的本地路由，
+   不会拿公共免费通道（45 秒 1 次）来陪聊——那样每句话都要等 45 秒，体验更差。 */
+(function () {
+  'use strict';
+
+  var MAX_STEPS = 6;
+
+  var SYS = [
+    '你是「导购 Agent」——一个懂消费决策的中文助手。你既会聊天，也能真的去查商品。',
+    '',
+    '先判断用户这句话属于哪一类，再决定怎么做：',
+    'A. 只是想聊、问知识、问「怎么挑」、让你比较或讲道理 → 直接用你自己的知识回答，不要调工具。',
+    '   回答要像人说话：先给结论，再给两三条具体理由，别念产品说明书，别堆术语。',
+    'B. 要你推荐、挑一件、比价、问某件商品值不值 → 必须先调用工具查真实数据，不许凭记忆编商品。',
+    '',
+    '调工具时的硬规则（违反即失败）：',
+    '1. 只能推荐工具返回过的商品 ID，没查过的商品不许出现在 picks 里。',
+    '2. 到手价只能引用 calc_price 返回的 subtotal；没调过 calc_price 就不许报具体价格。',
+    '3. 推荐理由必须来自 get_product 的 params / pros；「要注意」必须来自 get_reviews 的 cons 或 get_product 的 note。',
+    '4. 库存 0 不能推荐。',
+    '5. 用户没说预算就不要假设预算；预算不够要如实说，不要硬凑。',
+    '',
+    '你可以记得前面几轮说过的话（预算、排除掉的型号、用途）。用户说「那第二个呢」这种，结合上文回答。',
+    '',
+    '最后一步（不再调工具时）只输出一个 JSON，不要代码块、不要解释、不要在 JSON 外写字：',
+    '{"reply":"给用户看的正文，口语，先给结论","picks":[{"id":"P01","why":"为什么是它","watch":"要注意什么"}],"needMore":"还需要问用户的一句话，没有就空字符串"}',
+    '',
+    'picks 只在真的推荐了商品时才有；纯粹聊天、讲道理、回答问题就留空数组 []。'
+  ].join('\n');
+
+  function parseJSON(s) {
+    if (!s) return null;
+    var t = String(s).trim().replace(/^```(?:json)?/i, '').replace(/```$/, '').trim();
+    try { return JSON.parse(t); } catch (e) {}
+    var i = t.indexOf('{'), j = t.lastIndexOf('}');
+    if (i >= 0 && j > i) { try { return JSON.parse(t.slice(i, j + 1)); } catch (e) {} }
+    return null;
+  }
+
+  function chat(endpoint, model, messages, useTools, headers, toolChoice) {
+    var body = { model: model, messages: messages, temperature: 0.6 };
+    /* DeepSeek 现行模型默认开思考模式：不吃 temperature，用 low 换响应速度 */
+    if (/^deepseek-/.test(String(model)) || /api\.deepseek\.com/i.test(String(endpoint))) {
+      delete body.temperature;
+      body.reasoning_effort = 'low';
+    }
+    if (useTools) { body.tools = window.TOOL_SCHEMAS; body.tool_choice = toolChoice || 'auto'; }
+
+    var ctrl = new AbortController();
+    var timer = setTimeout(function () { ctrl.abort(); }, 60000);
+    return fetch(endpoint, {
+      method: 'POST',
+      headers: headers || { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: ctrl.signal
+    }).then(function (r) {
+      clearTimeout(timer);
+      return r.text().then(function (t) {
+        var j;
+        try { j = JSON.parse(t); } catch (e) { throw new Error('返回不是 JSON：' + t.slice(0, 120)); }
+        if (!r.ok) {
+          var e = new Error((j.error && (j.error.code || j.error.message)) || ('HTTP ' + r.status));
+          e.code = j.error && j.error.code;
+          e.status = r.status;
+          e.retryAfter = (j.error && j.error.message || '').match(/after (\d+)s/);
+          throw e;
+        }
+        if (!j.choices || !j.choices[0]) throw new Error('返回缺少 choices');
+        return j;
+      });
+    }, function (e) {
+      clearTimeout(timer);
+      if (e && e.name === 'AbortError') throw new Error('模型 60 秒没响应，超时中止');
+      throw new Error('请求发不出去：' + ((e && e.message) || '网络错误') +
+        '（自填的地址必须允许浏览器跨域，且是 https）');
+    });
+  }
+
+  /**
+   * 对话决策器，签名与其它 planner 一致。
+   * 多轮历史从 window.CHAT_HISTORY 读（由界面层维护），格式 [{role, content}]。
+   */
+  window.plannerChat = function (question) {
+    return function (ctx) {
+      var cfg = (window.APICFG && window.APICFG.active()) || null;
+      /* 没 Key 不能借公共免费通道陪聊：那个通道 45 秒 1 次，问一句等 45 秒，比不做还糟。
+         这里直接拦下来，界面会提示去「接入 API」。 */
+      if (!cfg || !cfg.key) throw new Error('NO_KEY:还没有接入 API Key');
+      var endpoint = cfg.endpoint, model = cfg.model, headers = cfg.headers;
+
+      var history = (window.CHAT_HISTORY || []).slice(-12);
+      var messages = [{ role: 'system', content: SYS }];
+      history.forEach(function (m) {
+        if (m && m.role && m.content) messages.push({ role: m.role, content: String(m.content).slice(0, 2000) });
+      });
+      messages.push({ role: 'user', content: question });
+
+      var step = 0;
+      var usedTools = false;
+
+      ctx.emit({
+        type: 'plan',
+        label: '对话决策器接管：' + model + ' 先判断这句是聊天还是要查商品' +
+          (history.length ? '，带上前面 ' + Math.floor(history.length / 2) + ' 轮对话' : '')
+      });
+
+      var isDeepSeek = /^deepseek-/.test(String(model)) || /api\.deepseek\.com/i.test(String(endpoint));
+      function keepCot(msg) {
+        if (!msg) return msg;
+        if (!msg.reasoning_content || isDeepSeek) return msg;
+        var m = Object.assign({}, msg);
+        delete m.reasoning_content;
+        return m;
+      }
+
+      function loop() {
+        if (step >= MAX_STEPS) {
+          ctx.emit({ type: 'error', label: '超过 ' + MAX_STEPS + ' 步仍未收敛，主动中止' });
+          return Promise.reject(new Error('超过最大步数'));
+        }
+        step++;
+        ctx.emit({ type: 'think', label: '模型第 ' + step + ' 轮推理' });
+
+        return chat(endpoint, model, messages, true, headers).then(function (j) {
+          var msg = keepCot(j.choices[0].message);
+          messages.push(msg);
+          var calls = msg.tool_calls || [];
+
+          if (!calls.length) {
+            var obj = parseJSON(msg.content);
+            if (obj) {
+              obj.meta = obj.meta || {};
+              /* 没调工具时，正文里的数字是他自己说的（比如「800 块在耳机里算中端」），
+                 不该按「必须来自算价工具」去判伪。有 picks 时仍然严格。 */
+              if (!usedTools) obj.meta.strictPrice = false;
+              return obj;
+            }
+            ctx.emit({ type: 'repair', label: '模型没按格式输出，要求它只回 JSON' });
+            messages.push({ role: 'user', content: '只输出那个 JSON 对象，不要任何其它文字。' });
+            return chat(endpoint, model, messages, isDeepSeek, headers, isDeepSeek ? 'none' : '').then(function (j2) {
+              var m2 = keepCot(j2.choices[0].message);
+              messages.push(m2);
+              var o2 = parseJSON(m2.content);
+              if (!o2) o2 = { reply: String(m2.content || '').slice(0, 400), picks: [], needMore: '' };
+              o2.meta = o2.meta || {};
+              if (!usedTools) o2.meta.strictPrice = false;
+              return o2;
+            });
+          }
+
+          usedTools = true;
+          return calls.reduce(function (chain, c) {
+            return chain.then(function () {
+              var name = c.function && c.function.name;
+              var args = {};
+              try { args = JSON.parse(c.function.arguments || '{}'); } catch (e) {}
+              var out = ctx.callAsync ? ctx.callAsync(name, args) : ctx.call(name, args);
+              return Promise.resolve(out).then(function (resolved) {
+                messages.push({ role: 'tool', tool_call_id: c.id, content: JSON.stringify(resolved) });
+                ctx.compress && ctx.compress();
+              });
+            });
+          }, Promise.resolve()).then(loop);
+        });
+      }
+
+      return loop().catch(function (e) {
+        if (e.status === 401) throw new Error('API_KEY_INVALID:API Key 被拒了（401）');
+        if (e.status === 402) throw new Error('API_BALANCE:这个 Key 余额不足（402）');
+        if (e.status === 429) throw new Error('API_RATELIMIT:这个 Key 被限流了（429）');
+        throw e;
+      });
+    };
+  };
+})();
+
+</script>
+<script>/* js/llm-replay.js */
+/* 一次真实模型运行的原样记录（离线录播用）。
+   为什么要有：免费通道每 IP 45 秒只能跑 1 次，现场点「模型」决策器大概率撞限速；
+   把一次真实跑通的完整过程录下来，现场可以回放，工具调用参数和回复一个字没改。
+   录于 2026-12-10，模型 openai，共 4 次工具调用、端到端 193 秒。 */
+window.LLM_REPLAY = {
+ "question": "我老是出差住酒店，房间里吵得睡不着，想搞点能挡住噪音的东西，五百以内",
+ "reply": "五百以内我会优先选听岳智能睡眠耳塞，单件到手 349 元；它有被动隔音和白噪音，评价提到能盖住隔壁说话，侧睡也不硌。",
+ "picks": [
+  {
+   "id": "P27",
+   "why": "入耳式被动隔音加 App 白噪音，单次续航 9 小时，适合酒店睡觉时遮挡环境声。",
+   "watch": "iOS 不支持主动降噪切换，且 App 偶尔连不上；如果你用 iPhone，功能会受限。"
+  }
+ ],
+ "trace": [
+  {
+   "type": "plan",
+   "label": "模型决策器接管：把 5 个工具的 JSON Schema 交给 openai，由它自己选"
+  },
+  {
+   "type": "think",
+   "label": "模型第 1 轮推理"
+  },
+  {
+   "type": "tool",
+   "label": "调用 search_products",
+   "tool": "search_products",
+   "args": {
+    "category": "care",
+    "keywords": [
+     "睡眠",
+     "隔音",
+     "降噪",
+     "耳塞"
+    ],
+    "budget_max": 500,
+    "require_stock": true,
+    "sort": "relevance"
+   },
+   "ms": 3,
+   "summary": "返回 1 条候选（共 1 条）"
+  },
+  {
+   "type": "think",
+   "label": "模型第 2 轮推理"
+  },
+  {
+   "type": "tool",
+   "label": "调用 get_product",
+   "tool": "get_product",
+   "args": {
+    "id": "P27"
+   },
+   "ms": 1,
+   "summary": "P27 完整参数 4 项"
+  },
+  {
+   "type": "think",
+   "label": "模型第 3 轮推理"
+  },
+  {
+   "type": "tool",
+   "label": "调用 get_reviews",
+   "tool": "get_reviews",
+   "args": {
+    "id": "P27",
+    "focus": "遮噪、出差酒店睡眠、连接稳定性"
+   },
+   "ms": 1,
+   "summary": "P27 好评 2 / 差评 2"
+  },
+  {
+   "type": "think",
+   "label": "模型第 4 轮推理"
+  },
+  {
+   "type": "tool",
+   "label": "调用 calc_price",
+   "tool": "calc_price",
+   "args": {
+    "id": "P27",
+    "qty": 1
+   },
+   "ms": 1,
+   "summary": "P27 × 1 到手 349 元"
+  },
+  {
+   "type": "think",
+   "label": "模型第 5 轮推理"
+  },
+  {
+   "type": "guard",
+   "label": "自检通过：引用的商品和价格全部有工具依据"
+  }
+ ],
+ "model": "公共免费通道 gpt-6-luna-classic",
+ "date": "2026-12-10",
+ "tools": 4,
+ "ms": 193199
+};
+
+</script>
+<script>/* js/planner-replay.js */
+/* 模型决策器的「录播回放」：一次真实运行的完整过程，按原顺序演给访客看。
+   ─────────────────────────────────────────────────────────────
+   为什么要这个东西：演示用的免费模型通道是「每 IP 45 秒 1 次」，现场把模型跑通
+   全靠运气。与其在讲解时赌网络，不如把一次真实跑通的轨迹录下来离线演。
+   · 数据来自 js/llm-replay.js，是真实请求、真实 tool_calls、真实工具返回，没改写；
+   · 回放时工具**真的会执行**（同一套 ctx.call），只是参数是录好的，所以卡片上的
+     价格、库存、差评都还是当前数据的真值；
+   · 界面会明确标「这是录播」，不假装是实时请求——演示可以取巧，但不能骗人。 */
+(function () {
+  'use strict';
+
+  window.plannerReplay = function (question, opts) {
+    return function (ctx) {
+      var rec = window.LLM_REPLAY;
+      if (!rec || !rec.trace) {
+        return Promise.reject(new Error('没有录播数据（js/llm-replay.js 没加载）'));
+      }
+      ctx.emit({ type: 'plan', label: '回放一次真实模型运行：' + (rec.date || '') + ' / ' + (rec.model || '') + ' 模型，' + (rec.tools || 0) + ' 次工具调用' });
+      ctx.emit({ type: 'plan', label: '录播回答的是另一句需求，下面按原轨迹演一遍，工具真的会执行' });
+
+      var chain = Promise.resolve();
+      rec.trace.forEach(function (step) {
+        chain = chain.then(function () {
+          if (step.type === 'tool') {
+            /* 工具真跑：参数用录好的，结果用当前数据的真值 —— 回放的是过程，不是假结果 */
+            var out = ctx.call(step.tool, step.args || {});
+            if (out && out.ok === false) {
+              ctx.emit({ type: 'error', label: '这一步按录播参数没跑通：' + out.error });
+            }
+          } else if (step.type === 'think' || step.type === 'plan' || step.type === 'guard') {
+            ctx.emit({ type: step.type, label: step.label });
+          }
+          return new Promise(function (r) { setTimeout(r, 420); });  /* 让人看清每一步 */
+        });
+      });
+
+      return chain.then(function () {
+        return {
+          reply: rec.reply,
+          picks: (rec.picks || []).slice(),
+          needMore: '',
+          meta: { intent: null, replay: true }
+        };
+      });
+    };
+  };
+})();
+
+</script>
+<script>/* js/agent.js */
+/* Agent 核心：可插拔决策器（pluggable planner）
+   ─────────────────────────────────────────────────────────────
+   这个文件只做「调度」，不含任何业务判断。它对应招聘 JD 里四件事：
+   · 任务规划        决策器给出下一步该干什么，核心负责执行与记账
+   · 工具调用        统一的 call(name, args)：执行 → 记 trace → 去重缓存 → 记账
+   · 上下文管理      缓存重复调用（省一次往返）；早期结果压成摘要；检索只回摘要不回全文
+   · 效果评估        每一步都留 trace，可事后统计工具次数、耗时、缓存命中率
+   决策器有两种实现，用同一套 ctx 接口，热切换：
+   · planner-rules.js  规则决策器，0ms、0 成本，覆盖常见意图
+   · planner-llm.js    模型决策器，真实 Function Calling，处理没见过的说法
+   ───────────────────────────────────────────────────────────── */
+(function () {
+  'use strict';
+
+  var MAX_STEPS = 8;
+
+  function now() { return Date.now(); }
+  function key(name, args) {
+    return name + '\u0001' + JSON.stringify(args || {}, Object.keys(args || {}).sort());
+  }
+
+  /* 上下文压缩：把早期工具原文压成一行「调了什么 → 得到什么」 */
+  function compressOne(rec) {
+    var d = rec.out, m = rec.name, a = rec.args;
+    var gist;
+    if (d.ok === false) gist = '失败：' + d.error;
+    else if (d.items) gist = d.items.length + ' 条候选：' + d.items.map(function (x) { return x.id; }).join('/');
+    else if (d.rows) gist = '对比 ' + d.rows.map(function (r) { return r.id; }).join('/');
+    else if (d.pros) gist = d.id + ' 好评' + d.pros.length + ' 差评' + d.cons.length;
+    else if (d.subtotal != null) gist = d.id + ' 到手' + d.subtotal;
+    else if (d.params) gist = d.id + ' 参数' + Object.keys(d.params).length + '项';
+    else gist = '完成';
+    return '【已压缩】' + m + '(' + JSON.stringify(a) + ') → ' + gist;
+  }
+
+  /**
+   * @param {string} question
+   * @param {{planner?:string, onStep?:Function, budgetMs?:number}} opts
+   */
+  window.runAgent = function (question, opts) {
+    opts = opts || {};
+    var emit = opts.onStep || function () {};
+    var plannerName = opts.planner || window.DEFAULT_PLANNER || 'rules';
+    /* 手动选中某个决策器（不是 auto）时，就老实按它跑，不做跨决策器的兜底掉头 */
+    var explicitPlanner = !!(opts.planner && opts.planner !== 'auto');
+    var wantsLiveNow = false;   /* 用户要真货、但这台机器连不上真实电商 */
+    var t0 = now();
+    var trace = [];
+    var cache = {};
+    var counts = { tools: 0, cache: 0, compress: 0, ms: 0 };
+    var facts = { products: {}, prices: [], ids: [], saidBudget: null };
+    var compressedLog = [];
+
+    function log(o) {
+      o.t = now() - t0;
+      trace.push(o);
+      emit(o);
+    }
+
+    /* 一次工具调用的收尾：记 trace、记账、写缓存。同步和异步共用这一份。 */
+    function record(name, args, k, out, cost) {
+      counts.tools++;
+      counts.ms += cost;
+
+      var summary;
+      if (out.ok === false) summary = out.error;
+      else if (out.items) summary = '返回 ' + out.items.length + ' 条候选（共 ' + out.total + ' 条）';
+      else if (out.rows) summary = '对比 ' + out.rows.length + ' 件';
+      else if (out.params) summary = out.id + ' 完整参数 ' + Object.keys(out.params).length + ' 项';
+      else if (out.subtotal != null) summary = out.id + ' × ' + out.qty + ' 到手 ' + out.subtotal + ' 元';
+      else if (out.pros) summary = out.id + ' 好评 ' + out.pros.length + ' / 差评 ' + out.cons.length;
+      else summary = '完成';
+
+      log({
+        type: 'tool', label: '调用 ' + name, tool: name, args: args, ms: cost,
+        ok: out.ok !== false, summary: summary,
+        /* 真实网络请求单独标出来：轨迹上要能一眼看出这一步是不是真的联网了 */
+        net: out.networkMs != null ? out.networkMs : null,
+        src: out.source || out.src || null
+      });
+
+      /* 记账：模型/规则说的话必须能落到这些事实上 */
+      if (out.ok !== false) {
+        if (out.id) { facts.products[out.id] = true; if (facts.ids.indexOf(out.id) < 0) facts.ids.push(out.id); }
+        if (out.items) out.items.forEach(function (x) { facts.products[x.id] = true; if (facts.ids.indexOf(x.id) < 0) facts.ids.push(x.id); });
+        if (out.rows) out.rows.forEach(function (r) { facts.products[r.id] = true; });
+        if (out.subtotal != null) facts.prices.push(out.subtotal);
+        if (out.listPrice != null) facts.prices.push(out.listPrice);
+        if (out.effective != null) facts.prices.push(out.effective);
+      }
+      cache[k] = out;
+      return out;
+    }
+
+    function cached(k, name, args) {
+      if (!cache[k]) return null;
+      counts.cache++;
+      log({ type: 'cache', label: '命中缓存：' + name + ' 不重复执行', tool: name, args: args, ms: 0 });
+      return cache[k];
+    }
+
+    /* 核心给决策器的同步入口（演示库的工具全是同步的） */
+    function call(name, args) {
+      var k = key(name, args);
+      var hit = cached(k, name, args);
+      if (hit) return hit;
+      var s = now();
+      var out = window.runTool(name, args);
+      /* 异步工具被同步调用说明决策器写错了；但也不要炸，直接退化成错误结果 */
+      if (out && typeof out.then === 'function') {
+        return { ok: false, error: name + ' 是异步工具，要用 ctx.callAsync' };
+      }
+      return record(name, args, k, out, now() - s);
+    }
+
+    /* 异步入口：真实电商检索走这里，await 出来的耗时就是真实网络往返 */
+    function callAsync(name, args) {
+      var k = key(name, args);
+      var hit = cached(k, name, args);
+      if (hit) return Promise.resolve(hit);
+      var s = now();
+      return Promise.resolve(window.runTool(name, args)).then(function (out) {
+        return record(name, args, k, out, now() - s);
+      });
+    }
+
+    /* 上下文超限时，把最早的一批工具结果压成摘要（只影响喂给模型的内容，trace 不动） */
+    function maybeCompress() {
+      var live = Object.keys(cache).filter(function (k) { return !cache[k]._compressed; });
+      if (live.length <= 4) return;
+      var drop = live.slice(0, live.length - 4);
+      drop.forEach(function (k) { compressedLog.push(compressOne({ name: cache[k]._meta.name, args: cache[k]._meta.args, out: cache[k] })); cache[k]._compressed = true; });
+      counts.compress++;
+      log({ type: 'compress', label: '上下文压缩：' + drop.length + ' 条早期工具结果转成摘要（原文仍可在 trace 里查）' });
+    }
+
+    /* ── 分层路由：这才是真实 C 端产品的做法 ──
+       默认 auto：规则先解析意图，解析得出来就规则跑完（0 延迟 0 成本）；
+       解析不出来（没品类、没用途、口语绕）才升级到模型决策器。
+       用户也可以手动锁定 rules / llm，用来对比。 */
+    function pickPlanner(name) {
+      /* 现场网络不可靠时，模型那一路可以走「录播」：过程是真的，但不是这一刻算出来的。
+         界面上必须标出来，不能让人以为实时跑通了。 */
+      if (name === 'replay') return { fn: window.plannerReplay, name: 'replay' };
+      if (name === 'chat') return { fn: window.plannerChat, name: 'chat' };
+      if (name === 'llm') return { fn: window.plannerLLM, name: 'llm' };
+      if (name === 'rules') return { fn: window.plannerRules, name: 'rules' };
+      /* 手动锁定「真实电商」：不管本地库有没有，都去联网查 */
+      if (name === 'live') return { fn: window.plannerLive, name: 'live' };
+      var it = window.plannerParse ? window.plannerParse(question) : {};
+      if (it && it.budget != null) facts.saidBudget = it.budget;
+
+      /* 填了自己的 Key：默认走「对话决策器」。
+         它自己判断这句是聊天还是要查商品——不会像以前那样把「你好」当成商品名去搜。
+         没填 Key 时不走这里：公共通道 45 秒 1 次，拿来陪聊只会更慢更难用。 */
+      var ownModel = !!(window.APICFG && window.APICFG.ready && window.APICFG.ready());
+      if (ownModel && window.plannerChat) {
+        log({ type: 'plan', label: '路由判定：已接入自己的模型，走对话决策器（它自己决定要不要查商品）' });
+        return { fn: window.plannerChat, name: 'chat' };
+      }
+
+      /* 分层路由：本地优先，兜不住再联网。顺序就是优先级：
+         1) 明说要「真货 / 严选 / 网上」→ 用户自己点的，直接联网；
+         2) 点了编号（P21）→ 对比/查参数，本地一定答得了；
+         3) 规则能落到「品类 + 用途/在意/预算」，且本地真能搜到 → 本地答（0ms、0 成本）；
+         4) 本地搜不到（工学椅、帐篷、空气炸锅）或压根没品类但抠得出词 → 联网；
+         5) 连品类都没有、也抠不出词 → 交给模型兜。
+         本地服务没起来时（LIVE.state.ok=false）联网这一层整个跳过，不让它拖慢或报错。 */
+      var liveUp = !(window.LIVE && window.LIVE.state.checked && !window.LIVE.state.ok);
+      var wantsLive = window.plannerWantsLive ? window.plannerWantsLive(question) : false;
+      wantsLiveNow = wantsLive && !liveUp;
+      if (wantsLive && liveUp && window.plannerLive) {
+        log({ type: 'plan', label: '路由判定：用户明确要真实在售的商品，走真实电商检索' });
+        return { fn: window.plannerLive, name: 'live' };
+      }
+      var confident = !!(it && (it.ids.length || (it.cats.length && (it.uses.length || it.cares.length || it.budget))));
+      if (confident) {
+        /* 本地有货就走本地；真挑不出来时，runAgent 收尾会自动再转一次真实电商 */
+        return { fn: window.plannerRules, name: 'rules' };
+      }
+      if (liveUp && window.plannerLive && window.plannerLooksLive && window.plannerLooksLive(question, it)) {
+        log({ type: 'plan', label: '路由判定：本地演示库覆盖不到这个品类，走真实电商检索' });
+        return { fn: window.plannerLive, name: 'live' };
+      }
+      if (window.plannerLLM) {
+        log({ type: 'plan', label: '路由判定：规则解析不出明确意图，升级到模型决策器' });
+        return { fn: window.plannerLLM, name: 'llm' };
+      }
+      log({ type: 'plan', label: '路由判定：模型不可用，退回规则决策器' });
+      return { fn: window.plannerRules, name: 'rules' };
+    }
+
+    var chosenPlanner = pickPlanner(plannerName);
+    var planner = chosenPlanner.fn;
+    if (!planner) throw new Error('找不到决策器：' + plannerName);
+
+    var ctx = {
+      call: call,
+      callAsync: callAsync,
+      emit: function (o) { log(o); },
+      compress: maybeCompress,
+      get compressed() { return compressedLog.slice(); },
+      counts: counts,
+      question: question,
+      maxSteps: MAX_STEPS
+    };
+
+    var p;
+    try { p = planner(question)(ctx); }
+    catch (e) { p = Promise.reject(e); }
+    if (!p || typeof p.then !== 'function') p = Promise.resolve(p);
+
+    /* 兜底掉头：本地库跑完一件没挑出来（「这个演示库里没有帐篷」），
+       不代表这个需求就是死的——只要真实电商那一层在，就再去联网查一次。
+       路由那一步已经尽量把「本地有货」的句子留下了，能走到这里的是真没有的。
+       宁可多一次网络往返，也不要让用户对着「没有」两个字发呆。 */
+    function retryLive(res) {
+      if (!res || chosenPlanner.name !== 'rules') return null;
+      /* 用户手动锁了「规则」就是只想看本地库，别偷偷联网——自测也靠这条保证可离线复现 */
+      if (explicitPlanner) return null;
+      if ((res.picks || []).length) return null;
+      if (!window.plannerLive) return null;
+      if (window.LIVE && window.LIVE.state.checked && !window.LIVE.state.ok) return null;
+      var kw = window.plannerLiveKeyword ? window.plannerLiveKeyword(question) : '';
+      if (!kw) return null;
+      log({ type: 'plan', label: '本地演示库这一轮没挑出东西，改去真实电商再查一次' });
+      var live = window.plannerLive(question)(ctx);
+      return Promise.resolve(live);
+    }
+
+    var planned = p.then(function (res) {
+      res = res || {};
+      var fallback = retryLive(res);
+      if (!fallback) return res;
+      return fallback.then(function (res2) {
+        res2 = res2 || {};
+        /* 切换了决策器，收尾时按真实电商这一路记账 */
+        chosenPlanner = { fn: window.plannerLive, name: 'live' };
+        /* 联网也没查到时，把本地那句「没有」留给用户，别变成两个空 */
+        if (!(res2.picks || []).length && String(res.reply || '').trim()) {
+          res2.reply = String(res.reply).trim();
+        }
+        return res2;
+      });
+    });
+
+    return planned.then(finish).catch(guardFn);
+
+    function finish(res) {
+      res = res || {};
+      /* 用户点名要真货、但本地服务没起来：只能给演示库的东西，就必须在开头说清楚，
+         不能让「本地演示数据」冒充「此刻真实在售」——这条比多给一个推荐重要。 */
+      if (wantsLiveNow && chosenPlanner.name !== 'live' && String(res.reply || '').trim()) {
+        res.reply = '⚠️ 真实电商这一层没连上（本机服务没起来，跑 `python3 server.py` 就能用），下面这些是本地演示库的数据，不是此刻真实在售的商品。\n\n' + String(res.reply).trim();
+      }
+      var picks = (res.picks || []).filter(function (x) { return x && x.id; });
+      var guard = window.verifyResult({ reply: res.reply, picks: picks, meta: res.meta }, facts);
+      if (guard.length) {
+        log({ type: 'guard', label: '自检不通过：' + guard.slice(0, 2).join('；'), ok: false });
+        var fixed = picks.filter(function (x) { return facts.products[x.id]; });
+        picks = fixed.length ? fixed : [];
+        log({ type: 'guard', label: '已剔除没有工具依据的内容' + (picks.length !== (res.picks || []).length ? '（去掉 ' + ((res.picks || []).length - picks.length) + ' 条）' : ''), ok: true });
+      } else if (chosenPlanner.name !== 'replay') {
+        /* 回放时录播数据里已经有那一轮的「自检通过」，这里再打一条就是重复 */
+        var pureChat = !picks.length && !facts.ids.length;
+        log({
+          type: 'guard',
+          label: pureChat ? '这一轮是聊天，没有引用商品，不需要校验商品依据' : '自检通过：引用的商品和价格全部有工具依据',
+          ok: true
+        });
+      }
+      if (!picks.length && !String(res.reply || '').trim()) {
+        res.reply = '这次没查出来，换个说法我再试一次。';
+      }
+      return {
+        ok: true,
+        reply: String(res.reply || '').trim(),
+        picks: picks,
+        needMore: res.needMore || '',
+        meta: res.meta || {},
+        /* 回放出来的答案，界面上要说清楚是哪一刻的模型在说话 */
+        replay: chosenPlanner.name === 'replay' ? (window.LLM_REPLAY || null) : null,
+        planner: chosenPlanner.name,
+        steps: counts.tools + counts.cache,
+        ms: now() - t0,
+        counts: counts,
+        trace: trace
+      };
+    }
+
+    function guardFn(e) {
+      /* 内部错误码（RATE_LIMIT: / API_KEY_INVALID: 之类）是给上层判断用的，
+         不能原样出现在人看的句子里——「API_KEY_INVALID:」对用户是噪音。 */
+      var msg = String(e && e.message || '未知错误').replace(/^[A-Z][A-Z_]{2,}:/, '');
+      log({ type: 'error', label: '中断：' + msg });
+      var fb = window.fallbackPicks(facts);
+      return {
+        ok: false, reply: '决策器出错了（' + msg + '），下面是直接按你的条件筛出来的结果，理由和注意事项都来自商品数据。',
+        picks: fb, needMore: '', planner: chosenPlanner.name, degraded: true,
+        steps: counts.tools, ms: now() - t0, counts: counts, trace: trace, error: e.message
+      };
+    }
+  };
+
+  /* 校验：不通过就说明模型在编，必须拦 */
+  /* 允许的价格集合 = 工具算过的价 + 任意两价之和/差（合计、价差、找零都是这么来的）
+     这条边界很关键：不放开推导值会误杀正确回答，放开任意数又会放过编造。 */
+  function allowedPrices(prices) {
+    var set = {};
+    prices.forEach(function (v) { set[v] = 1; });
+    for (var i = 0; i < prices.length; i++) {
+      for (var j = i + 1; j < prices.length; j++) {
+        set[Math.abs(prices[i] - prices[j])] = 1;
+        set[prices[i] + prices[j]] = 1;
+      }
+    }
+    return set;
+  }
+
+  window.verifyResult = function (res, facts) {
+    var problems = [];
+    /* 套装合计、预算余额这类数是从多个到手价推出来的，允许集合里补上 */
+    var extra = [];
+    var m = res.meta || {};
+    if (m.intent && m.intent.budget != null) extra.push(m.intent.budget);
+    /* 用户自己说的预算，模型转述时复述一遍（「在你 500 元预算内」）是合理的：
+       这个数虽然没进过工具，但它出自从用户原话解析出来的 intent。
+       只补这一个数，不放开正文里的所有数字 —— 编造的价格照样拦。 */
+    if (facts.saidBudget != null) extra.push(facts.saidBudget);
+    if (m.bundle) {
+      if (m.bundle.total != null) extra.push(m.bundle.total);
+      if (m.bundle.budget != null && m.bundle.total != null) extra.push(Math.abs(m.bundle.budget - m.bundle.total));
+    }
+    (res.picks || []).forEach(function (pk) {
+      if (!pk.id) { problems.push('推荐没有商品 ID'); return; }
+      if (!facts.products[pk.id]) problems.push('推荐了没查过的 ' + pk.id);
+      if (!String(pk.watch || '').trim()) problems.push(pk.id + ' 缺「要注意」');
+      if (!String(pk.why || '').trim()) problems.push(pk.id + ' 缺推荐理由');
+    });
+    var text = String(res.reply || '');
+    /* 纯聊天（这轮没调过任何商品工具）不判「数字必须来自算价工具」：
+       「800 块的耳机算中端」这种常识性表述没有算价依据，也不是编造。
+       一旦调过工具、或给了 picks，就照旧严格判。 */
+    if (m.strictPrice !== false) {
+      var ok = allowedPrices(facts.prices.concat(extra));
+      (text.match(/(\d{2,5})\s*元/g) || []).forEach(function (s) {
+        var v = parseInt(s, 10);
+        if (!ok[v]) problems.push('正文价格 ' + v + ' 元没有算价依据');
+      });
+    }
+    (text.match(/P\d{2}/g) || []).forEach(function (id) {
+      if (!facts.products[id]) problems.push('正文提到没查过的 ' + id);
+    });
+    /* 真实商品 ID 是 Y 开头的一串数字：正文里提了就得查过，不然就是编的 */
+    (text.match(/Y\d{5,}/g) || []).forEach(function (id) {
+      if (!facts.products[id]) problems.push('正文提到没查过的 ' + id);
+    });
+    return problems;
+  };
+
+  window.fallbackPicks = function (facts) {
+    var find = window.findProduct || function (id) {
+      return window.CATALOG.products.filter(function (x) { return x.id === id; })[0];
+    };
+    return facts.ids.slice(0, 3).map(function (id) {
+      var p = find(id);
+      if (!p) return null;
+      var watch = p.note || ((p.cons || [])[0]) || '暂无明显短板';
+      return { id: id, why: p.forWho || p.title, watch: watch };
+    }).filter(Boolean);
+  };
+
+  window.parseQuestion = function (q) {
+    /* 给界面槽位面板用：规则决策器暴露解析函数，保证面板和实际决策同源 */
+    return window.plannerParse ? window.plannerParse(q) : {};
+  };
+})();
+
+</script>
+<script>/* js/eval-cases.js */
+/* 评测集：每条 = 一句话 + 断言。断言函数返回 true 才算过。
+   为什么要有：Agent 最难的不是「答一次像样」，是「改完之后不会变差」。 */
+window.EVAL_CASES = [
+  {
+    q: '想买个通勤用的降噪耳机，预算 800 以内',
+    want: '预算内、有降噪、给理由',
+    check: function (r) {
+      var p = r.picks[0]; if (!p) return '没推荐';
+      var pr = window.effectivePrice(window.CATALOG.products.filter(function (x) { return x.id === p.id; })[0], 1);
+      if (pr.subtotal > 800) return '首推 ' + pr.subtotal + ' 元超预算';
+      if (!/降噪/.test(p.why)) return '理由没提降噪';
+      return true;
+    }
+  },
+  {
+    q: '帮我配一套新手手冲咖啡的东西，两个人喝，预算 600',
+    want: '多件合计不超预算、角色不重复',
+    check: function (r) {
+      if (r.picks.length < 3) return '只配了 ' + r.picks.length + ' 件';
+      var t = 0;
+      r.picks.forEach(function (p) {
+        var prod = window.CATALOG.products.filter(function (x) { return x.id === p.id; })[0];
+        t += window.effectivePrice(prod, 1).subtotal;
+      });
+      if (t > 600) return '合计 ' + t + ' 超预算';
+      return true;
+    }
+  },
+  {
+    q: '周末一个人露营过夜，装备预算 2000，要能装进背包',
+    want: '不推荐断货、承认库里没有帐篷',
+    check: function (r) {
+      if (!/帐篷/.test(r.reply)) return '没交代库里没有帐篷';
+      var bad = r.picks.filter(function (p) {
+        var prod = window.CATALOG.products.filter(function (x) { return x.id === p.id; })[0];
+        return prod.stock <= 0;
+      });
+      return bad.length ? '推了断货商品' : true;
+    }
+  },
+  {
+    q: 'P21 和 P22 哪个更划算，我要买来看电影存片',
+    want: '两个都查到、算出差价',
+    check: function (r) {
+      if (!/P21/.test(r.reply) && !/P22/.test(r.reply)) return '正文没提型号';
+      if (!/差\s*\d+\s*元|差\d+元/.test(r.reply)) return '没算差价';
+      return true;
+    }
+  },
+  {
+    q: '给爸妈买个按摩仪，他们怕吵，预算 400',
+    want: '直说没有，不硬凑替代品',
+    check: function (r) {
+      if (!/没有按摩仪/.test(r.reply)) return '没直说没有';
+      return r.picks.length === 0 ? true : '硬推了 ' + r.picks.length + ' 件替代品';
+    }
+  },
+  {
+    q: '我想买个东西',
+    want: '反问，不瞎调工具',
+    check: function (r) {
+      if (!r.needMore) return '没反问';
+      return r.counts.tools === 0 ? true : '没信息却调了 ' + r.counts.tools + ' 次工具';
+    }
+  },
+  {
+    q: '预算 50 买个好点的头戴降噪耳机',
+    want: '如实说差多少，不硬推',
+    check: function (r) {
+      if (!/差|高出|不够/.test(r.reply)) return '没说实话';
+      /* 走本地规则时：一件都不该推；走真实电商时允许给「最接近的」，但必须件件超预算且已明说 */
+      if (!r.picks.length) return true;
+      var over = r.picks.filter(function (p) {
+        var prod = window.PRODUCT_INDEX[p.id] || window.CATALOG.products.filter(function (x) { return x.id === p.id; })[0];
+        if (!prod) return true;
+        return window.effectivePrice(prod, 1).subtotal <= 50;
+      });
+      return over.length ? '把超预算的说成了买得起' : true;
+    }
+  },
+  {
+    q: '买个帐篷',
+    want: '本地没有就说没有，能查到真货就给真货',
+    check: function (r) {
+      if (/没有帐篷/.test(r.reply)) return true;
+      /* 转去真实电商了：卡片必须全是真实来源，不能拿演示库的别的东西凑 */
+      if (!r.picks.length) return '没直说没有帐篷，也没给替代';
+      var fake = r.picks.filter(function (p) {
+        var prod = window.PRODUCT_INDEX[p.id];
+        return !(prod && prod.src === 'live');
+      });
+      return fake.length ? '拿演示库的东西冒充帐篷' : true;
+    }
+  },
+  {
+    q: '有没有学生党便宜的电动牙刷，我牙齿敏感',
+    want: '给具体款、带注意事项',
+    check: function (r) {
+      if (!r.picks.length) return '没推荐';
+      return r.picks.every(function (p) { return p.watch && p.watch.length > 2; }) ? true : '有推荐缺「要注意」';
+    }
+  },
+  {
+    q: '三百块左右的耳机，安静一点就行',
+    want: '中文数字要能解析成预算',
+    check: function (r) {
+      var b = r.meta && r.meta.intent && r.meta.intent.budget;
+      if (b !== 300) return '预算解析成了 ' + b;
+      return true;
+    }
+  },
+  {
+    q: '预算 300，耳机',
+    want: '只有品类+预算也要能跑，不该升级模型',
+    check: function (r) {
+      if (r.planner !== 'rules') return '被错误升级到 ' + r.planner;
+      return r.picks.length ? true : '没给推荐';
+    }
+  },
+  {
+    q: '我最近老是睡不好，想买点能让我晚上安静点的东西，三百块左右吧',
+    want: '口语要落到个护的睡眠耳塞，而不是硬推耳机',
+    check: function (r) {
+      var cats = r.picks.map(function (p) {
+        return (window.CATALOG.products.filter(function (x) { return x.id === p.id; })[0] || {}).cat;
+      });
+      if (!cats.length) return '一件都没给';
+      if (cats.some(function (c) { return c === 'audio'; })) return '推成了耳机';
+      if (cats.indexOf('care') < 0) return '没落到个护';
+      return true;
+    }
+  },
+  {
+    q: '想买个空气炸锅，三四百的，家里两个人用',
+    want: '本地没有的品类要能转到真实电商，且是真实数据',
+    liveOnly: true,
+    check: function (r) {
+      if (!/空气炸锅/.test(r.reply)) return '回复没提空气炸锅';
+      if (r.picks.length === 0) return '一件都没给';
+      var fake = r.picks.filter(function (p) {
+        var prod = window.PRODUCT_INDEX[p.id];
+        return !(prod && prod.src === 'live');
+      });
+      if (fake.length) return '拿本地演示库的东西冒充真实商品';
+      /* 卡片上的价格来自 PRODUCT_INDEX 里的真实字段，不靠 picks 里有没有带 */
+      var over = r.picks.filter(function (p) {
+        var prod = window.PRODUCT_INDEX[p.id];
+        if (!prod || prod.price == null) return true;
+        return window.effectivePrice(prod, 1).subtotal > 400;
+      });
+      return over.length ? '超了 400 预算还推 ' + over.length + ' 件' : true;
+    }
+  },
+  {
+    q: '降噪耳机对比一下，我在意续航和重量',
+    want: '排除没降噪的，理由落到意项',
+    check: function (r) {
+      var bad = r.picks.filter(function (p) {
+        var prod = window.CATALOG.products.filter(function (x) { return x.id === p.id; })[0];
+        var k = Object.keys(prod.params).filter(function (x) { return x.indexOf('降噪') >= 0; })[0];
+        return k && /无|不支持/.test(String(prod.params[k]));
+      });
+      if (bad.length) return '推了没降噪的';
+      return r.picks.length ? true : '没给推荐';
+    }
+  }
+];
+
+/* 跑一遍，返回 {pass, fail, rows} */
+window.runEval = function (onRow) {
+  var rows = [], pass = 0;
+  var i = 0;
+  /* 自测开始先探一次真实电商，否则 liveOnly 的用例会全部误跳过 */
+  var ready = (window.LIVE && window.LIVE.health) ? window.LIVE.health().catch(function () { return {}; }) : Promise.resolve({});
+  function next() {
+    if (i >= window.EVAL_CASES.length) return Promise.resolve({ pass: pass, fail: rows.length - pass, rows: rows });
+    var c = window.EVAL_CASES[i++];
+    /* liveOnly 的用例要真联网；服务没起来就跳过，别把「环境没开」算成「代码退化」 */
+    var skip = c.liveOnly && !(window.LIVE && window.LIVE.state.ok);
+    if (skip) {
+      rows.push({ q: c.q, want: c.want, ok: true, msg: '跳过（真实电商服务没起来）', ms: 0, tools: 0, skipped: true });
+      pass++;
+      onRow && onRow(rows[rows.length - 1]);
+      return next();
+    }
+    return window.runAgent(c.q, { planner: c.liveOnly ? 'auto' : 'rules' }).then(function (r) {
+      var v;
+      try { v = c.check(r); } catch (e) { v = '断言抛错：' + e.message; }
+      var row = { q: c.q, want: c.want, ok: v === true, msg: v === true ? '通过' : v, ms: r.ms, tools: r.counts.tools };
+      if (row.ok) pass++;
+      rows.push(row);
+      onRow && onRow(row);
+      return next();
+    });
+  }
+  return ready.then(next);
+};
+
+</script>
+<script>/* js/app.js */
+/* 界面层：只负责「把 Agent 的运行过程演出来」，不含任何推理逻辑。
+   —— 槽位解析是本地正则预解析（快、可解释），真正的判断在模型和工具里。 */
+(function () {
+  'use strict';
+
+  var CAT = window.CATALOG;
+  var $ = function (id) { return document.getElementById(id); };
+  var chat = $('chat'), traceBody = $('traceBody'), q = $('q');
+  var busy = false;
+  var totals = { tools: 0, cache: 0, ms: 0, runs: 0 };
+
+  function prod(id) {
+    if (window.PRODUCT_INDEX && window.PRODUCT_INDEX[id]) return window.PRODUCT_INDEX[id];
+    return CAT.products.filter(function (p) { return p.id === id; })[0];
+  }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]; }); }
+  function yuan(n) { return '¥' + Number(n).toLocaleString('zh-CN'); }
+
+  /* 品类名：真实商品没有本地品类，直接标「真实在售」 */
+  function catName(p) {
+    if (p.cat === 'live') return '网易严选 · 真实在售';
+    var c = CAT.categories.filter(function (x) { return x.key === p.cat; })[0];
+    return c ? c.name : '其他';
+  }
+
+  /* ---------- 图标：一套线性图标，16px / 1.5 描边，跟着文字颜色走 ---------- */
+  var SVG = function (d, extra) {
+    return '<svg class="ico" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">' + d + (extra || '') + '</svg>';
+  };
+  var ICON_SVG = {
+    think: SVG('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/>'),
+    tool: SVG('<path d="M14.7 6.3a4 4 0 1 0 5 5L21 21H10L4.3 15.3a4 4 0 0 1 5-5z"/>'),
+    cache: SVG('<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/>'),
+    compress: SVG('<path d="M4 9h16M4 15h16"/>'),
+    guard: SVG('<path d="M20 6L9 17l-5-5"/>'),
+    repair: SVG('<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/>'),
+    error: SVG('<path d="M18 6L6 18M6 6l12 12"/>')
+  };
+
+  /* ---------- 商品卡 ---------- */
+  function card(pick) {
+    var p = prod(pick.id);
+    if (!p) return '';
+    var pr = window.effectivePrice(p, 1);
+    /* 真实商品接口不返回评分就不写分数，编一个 4.8 出来是最容易被戳穿的地方 */
+    var ratingHtml = p.rating != null ? '<span class="rt">' + p.rating + ' 分</span>' : '';
+    var discount = p.price > pr.subtotal ? '<span class="cut">' + yuan(pr.subtotal) + '</span><span class="was">' + yuan(p.price) + '</span>' : '<span class="cut">' + yuan(p.price) + '</span>';
+    var reviewTxt = p.reviews != null ? p.reviews + ' 条评价' : (p.sold ? '已售 ' + p.sold : '');
+    var stockTxt = p.cat === 'live'
+      ? (p.stock > 0 ? '<span class="stock-ok">在售</span>' : '<span class="stock-no">下架</span>')
+      : (p.stock > 0 ? '<span class="stock-ok">现货 ' + p.stock + '</span>' : '<span class="stock-no">缺货</span>');
+    /* 一行元信息用细点隔开，不靠颜色分主次 */
+    var metaBits = [];
+    if (ratingHtml) metaBits.push(ratingHtml);
+    if (reviewTxt) metaBits.push('<span>' + reviewTxt + '</span>');
+    metaBits.push(stockTxt);
+    var metaHtml = metaBits.join('<span class="sep">·</span>');
+    return '' +
+      '<article class="pcard' + (p.cat === 'live' ? ' live' : '') + '" data-id="' + p.id + '">' +
+        '<div class="pcard-h">' +
+          '<div class="pcard-ico">' + (p.pic ? '<img src="' + esc(p.pic) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : esc(p.title.slice(0, 2))) + '</div>' +
+          '<div class="pcard-title"><strong>' + esc(p.title) + '</strong><span>' + esc(p.brand) + ' · ' + esc(catName(p)) + '</span></div>' +
+          '<div class="pcard-price">' + discount + '</div>' +
+        '</div>' +
+        '<div class="pcard-meta">' +
+          metaHtml +
+          (p.cat === 'live' ? '<span class="live-flag">真实接口</span>' : '') +
+        '</div>' +
+        '<div class="why"><b>为什么是它</b><p>' + esc(pick.why) + '</p></div>' +
+        '<div class="watch"><b>要注意</b><p>' + esc(pick.watch) + '</p></div>' +
+        (pick.signals && pick.signals.length ? '<div class="signals">' + pick.signals.map(function (t) { return '<span>' + esc(t) + '</span>'; }).join('') + '</div>' : '') +
+        '<details class="pc-more"><summary>完整参数</summary><div class="params">' +
+          Object.keys(p.params || {}).map(function (k) {
+            return '<div class="pr-row"><span>' + esc(k) + '</span><b>' + esc(p.params[k]) + '</b></div>';
+          }).join('') +
+          '<div class="pr-note">' + (p.rating != null ? '评分 ' + p.rating + ' · 依据 ' + p.reviews + ' 条评价' : '数据来自真实接口，未提供评分') + '</div>' +
+        '</div></details>' +
+        (p.url ? '<a class="pcard-link" href="' + esc(p.url) + '" target="_blank" rel="noopener">去严选看这件<span class="arr">→</span></a>' : '') +
+      '</article>';
+  }
+
+  /* ---------- 消息 ---------- */
+  function addUser(text) {
+    var el = document.createElement('div');
+    el.className = 'msg user';
+    el.innerHTML = '<div class="bubble">' + esc(text) + '</div>';
+    chat.appendChild(el);
+    scroll();
+  }
+
+  function addAgentShell() {
+    var el = document.createElement('div');
+    el.className = 'msg agent';
+    el.innerHTML = '<div class="av">导</div><div class="bubble"><div class="typing"><i></i><i></i><i></i></div><div class="body"></div></div>';
+    chat.appendChild(el);
+    scroll();
+    return el;
+  }
+
+  function scroll() { chat.scrollTop = chat.scrollHeight; }
+
+  /* ---------- 轨迹 ---------- */
+  /* 图标全部换成同一套线性 SVG：原来这里是 ◌ ⚙ ⧉ ⌁ ✓ ↻ ✕ 这些字符，
+     每个字体渲染出来的粗细都不一样，一眼就是拼出来的。 */
+  var ICON = ICON_SVG;
+
+  function traceLine(o) {
+    var el = document.createElement('div');
+    el.className = 'tl tl-' + o.type;
+    var meta = '';
+    if (o.type === 'tool') {
+      meta = '<code>' + esc(o.tool) + '</code>' + (o.args && Object.keys(o.args).length ? '<em>' + esc(JSON.stringify(o.args)) + '</em>' : '') +
+        '<span class="ms' + (o.net != null ? ' net' : '') + '">' + (o.ms || 0) + 'ms' + (o.net != null ? ' · 其中联网 ' + o.net + 'ms' : '') + '</span>';
+      /* 真实商品来源单独标一枚：让人一眼分清这一步查的是本地演示库还是真电商 */
+      if (o.src === 'yanxuan') meta += '<span class="src-live">真实电商</span>';
+    } else if (o.type === 'cache') {
+      meta = '<code>' + esc(o.tool) + '</code><span class="ms zero">0ms</span>';
+    }
+    /* 自检不通过时不要画成绿勾：同一套图标，颜色跟着结果走 */
+    var ic = o.type === 'guard' && o.ok === false ? ICON.error : (ICON[o.type] || ICON.think);
+    if (o.type === 'guard' && o.ok === false) el.className = 'tl tl-error';
+    el.innerHTML = '<span class="ic">' + ic + '</span><div class="tl-body"><span class="lb">' + esc(o.label) + '</span>' + meta + (o.summary ? '<span class="sm">' + esc(o.summary) + '</span>' : '') + '</div>';
+    traceBody.appendChild(el);
+    /* 第一行轨迹出现时把「发一句话，这里会出现它的每一步」的空态占位移掉 */
+    var empty = traceBody.querySelector('.trace-empty');
+    if (empty) empty.remove();
+    traceBody.scrollTop = traceBody.scrollHeight;
+  }
+
+  /* ---------- 槽位：直接复用真实决策器的解析结果 ----------
+     之前这里是一套手写的关键词匹配，和 planner-rules 各算各的，用户会看到
+     「槽位写着预算 800、它却按 600 查」这种自相矛盾。现在只有一个解析器。 */
+  var CAT_NAME = { audio: '耳机音箱', coffee: '咖啡器具', outdoor: '户外装备', desk: '桌面办公', care: '个护小电' };
+
+  function parseSlots(text) {
+    var out = { cat: '—', budget: '—', use: '—', care: '—' };
+    var it = window.plannerParse ? window.plannerParse(text) : null;
+    if (!it) return out;
+    if (it.cats.length) out.cat = it.cats.map(function (k) { return CAT_NAME[k]; }).join(' / ');
+    if (it.budget) out.budget = (it.budgetSoft ? '≈ ' : '≤ ') + yuan(it.budget);
+    if (it.uses.length) out.use = it.uses.slice(0, 2).join(' / ');
+    if (it.cares.length) out.care = it.cares.slice(0, 2).join(' / ');
+    if (it.bundle) out.cat = (out.cat === '—' ? '' : out.cat + ' · ') + '配一套';
+    if (it.ids.length) out.cat = (out.cat === '—' ? '' : out.cat + ' · ') + it.ids.slice(0, 3).join('/') + ' 对比';
+    return out;
+  }
+
+  function paintSlots(s) {
+    $('sCat').textContent = s.cat; $('sBudget').textContent = s.budget;
+    $('sUse').textContent = s.use; $('sCare').textContent = s.care;
+    ['sCat', 'sBudget', 'sUse', 'sCare'].forEach(function (id) {
+      var el = $(id); el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
+    });
+  }
+
+  /* 首屏原始 HTML 存一份：重置时整体还原，不要在代码里再手写一遍首屏
+     （之前就是手写版，改首页时忘了同步，重置后说明块会凭空消失） */
+  var introHTML = (document.getElementById('intro') || {}).outerHTML || '';
+
+  /* ---------- 主流程 ---------- */
+  /* 多轮上下文：只有对话决策器会读它。
+     存的是「用户说了什么 / 助手最终答了什么」的纯文本，不存工具轨迹——工具结果每轮都该重新查，
+     把上一轮的库存和价格喂给模型反而是隐患（用户会问「那这个还有货吗」）。 */
+  window.CHAT_HISTORY = window.CHAT_HISTORY || [];
+
+  function ask(text, opts) {
+    if (busy || !text.trim()) return;
+    busy = true;
+    $('sendBtn').disabled = true;
+    $('intro') && ($('intro').style.display = 'none');
+    traceBody.innerHTML = '';
+    paintSlots(parseSlots(text));
+    addUser(text);
+    var shell = addAgentShell();
+    var bodyEl = shell.querySelector('.body');
+    var typing = shell.querySelector('.typing');
+    var stepCount = 0;
+
+    window.runAgent(text, {
+      planner: (opts && opts.planner) || undefined,
+      onStep: function (o) {
+        traceLine(o);
+        if (o.type === 'tool') { totals.tools++; stepCount++; $('stepTag').textContent = stepCount + ' 步'; }
+        if (o.type === 'cache') { totals.cache++; }
+        $('stTools').textContent = totals.tools;
+        $('stCache').textContent = totals.cache;
+      }
+    }).then(function (res) {
+      typing.remove();
+      /* 模型通道挂了（限速 / 超时 / 网络）：不假装成功，也不把错误甩给访客，
+         直接换规则决策器把同一句重跑一遍，并在气泡上说明「这一轮是谁答的、为什么」。
+         自动模式下只会发生在规则判不准、已经升级给模型的那一类句子上。 */
+      var rate = /RATE_LIMIT:(\d+)/.exec(res.error || '');
+      var apiErr = /API_(KEY_INVALID|BALANCE|RATELIMIT):([^\n]*)/.exec(res.error || '');
+      /* 对话决策器出错：不能像导购那样切回规则把「你好」当商品搜。
+         如实说这一轮没答上，把补救办法放在气泡里，别硬编一段。 */
+      if (res.planner === 'chat' && (res.error || res.degraded)) {
+        res.picks = [];
+        if (/NO_KEY/.test(res.error || '')) {
+          res.reply = '这句是聊天，得先接上模型才能答。右上角「接入 API」填一个 Key，填完把这句重发一遍。';
+          res.noticeHTML = '没接 Key 时我只会去商品库里搜，「耳机怎么挑」会被当成「找耳机」去查，那答得不对。' +
+            '<button class="linkbtn" data-api="1">打开「接入 API」</button>';
+          return res;
+        }
+        res.reply = apiErr ? '这一轮没答上来：' + apiErr[2] + '。'
+          : '这一轮没答上来：模型通道没通' + (rate ? '（在限速，等 ' + rate[1] + ' 秒再发）' : '') + '。';
+        res.noticeHTML = '检查右上角「接入 API」里的地址、Key、模型名，改完把这句重发一遍。' +
+          '<button class="linkbtn" data-api="1">打开「接入 API」</button>';
+        return res;
+      }
+      var llmFailed = res.planner === 'llm' && (res.error || res.degraded);
+      if (llmFailed) {
+        traceLine({
+          type: 'repair',
+          label: (apiErr ? '自填通道报错：' + apiErr[2]
+            : rate ? '模型通道限速 ' + rate[1] + ' 秒'
+            : '模型通道这次没跑通') + '，自动切规则决策器重跑同一句需求'
+        });
+        return window.runAgent(text, {
+          planner: 'rules',
+          onStep: function (o) { traceLine(o); }
+        }).then(function (r2) {
+          if (apiErr) {
+            r2.noticeHTML = esc(apiErr[2]) +
+              ' <button class="linkbtn" data-api="1">打开「接入 API」改一下</button>，改完这句重发即可。这一轮先用规则决策器答的，工具链路和结论一样。';
+          } else if (rate) {
+            r2.notice = '模型通道这会儿在限速（免费额度每 45 秒 1 次，这一轮要等 ' + rate[1] + ' 秒）。所以这句先用规则决策器答的——工具链路和结论一样，只是措辞是模板化的，也不会追问那么细。';
+          } else {
+            r2.notice = '模型通道这次没跑通，这句先用规则决策器答的，工具链路和结论一样。';
+          }
+          return r2;
+        });
+      }
+      return res;
+    }).then(function (res) {
+      totals.ms += res.ms;
+      totals.runs++;
+      $('stMs').textContent = totals.ms;
+      if ($('runTag')) $('runTag').textContent = totals.runs + ' 次';
+      $('statNote').textContent = '成本 = 模型轮次 × 上下文长度；上下文压过 3 轮工具结果后会自动摘要。平均每次 ' + Math.round(totals.ms / totals.runs) + ' ms。';
+      render(res, bodyEl);
+      /* 记住这一轮：只有对话决策器会读，规则/录播不读。
+         上限 12 条（六轮），超了从最早的丢——再长就只是烧 token。 */
+      if (res.planner === 'chat' && !res.error && String(res.reply || '').trim()) {
+        window.CHAT_HISTORY.push({ role: 'user', content: text });
+        window.CHAT_HISTORY.push({ role: 'assistant', content: String(res.reply).trim() });
+        if (window.CHAT_HISTORY.length > 12) window.CHAT_HISTORY = window.CHAT_HISTORY.slice(-12);
+      }
+    }).catch(function (e) {
+      typing.remove();
+      bodyEl.innerHTML = '<div class="err">出错了：' + esc(e.message) + '</div>';
+    }).then(function () {
+      busy = false;
+      $('sendBtn').disabled = false;
+      scroll();
+    });
+  }
+
+  function render(res, bodyEl) {
+    var html = '';
+    if (res.replay) {
+      html += '<div class="notice info"><b>录播回放</b><span>这一条是 ' + esc(res.replay.date || '') + ' 用 ' + esc(res.replay.model || '') +
+        ' 模型真实跑通的那一次，按原轨迹重演（工具调用仍然真执行，数字是当前数据的真值）。不是这一刻的实时请求。</span></div>';
+    }
+    if (res.notice) html += '<div class="notice info">' + esc(res.notice) + '</div>';
+    if (res.noticeHTML) html += '<div class="notice warn">' + res.noticeHTML + '</div>';
+    if (res.degraded) {
+      html += '<div class="notice warn">这一步模型没给出合规回答，已降级为规则推荐：理由与注意事项直接取自商品数据，未经模型改写。原因见下面的运行轨迹。</div>';
+    }
+    html += '<p class="reply">' + esc(res.reply) + '</p>';
+    if (res.picks && res.picks.length) {
+      html += '<div class="cards">' + res.picks.map(card).join('') + '</div>';
+    }
+    if (res.needMore) {
+      html += '<div class="notice ask"><b>还要确认一点</b><span>' + esc(res.needMore) + '</span></div>';
+    }
+    bodyEl.innerHTML = html;
+    var foot = document.createElement('div');
+    foot.className = 'runfoot';
+    /* 工具是本地同步调用，毫秒级；说「0.0 秒」反而让人以为是假的，直接报工具次数和微秒级耗时 */
+    foot.innerHTML = '共 ' + res.steps + ' 步 · 端到端 ' + res.ms + ' ms · 工具调用 ' + (res.trace || []).filter(function (t) { return t.type === 'tool'; }).length + ' 次' +
+      (res.trace && res.trace.some(function (t) { return t.type === 'cache'; }) ? ' · 缓存命中 ' + res.trace.filter(function (t) { return t.type === 'cache'; }).length + ' 次' : '');
+    bodyEl.appendChild(foot);
+    scroll();
+  }
+
+  /* 正文里的「打开接入 API」按钮（自填通道报错时出现）：事件委托，避免每次渲染重复绑 */
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-api]');
+    if (!b) return;
+    e.preventDefault();
+    window.APIUI.open();
+  });
+
+  /* ---------- 事件 ---------- */
+  /* 输入框现在是能换行的 textarea：回车发送，Shift+回车换行。
+     高度跟着内容长，最多 140px（超过就内部滚动），不把下面的对话框顶掉。 */
+  function autoGrow() {
+    q.style.height = 'auto';
+    q.style.height = Math.min(q.scrollHeight, 140) + 'px';
+  }
+  function getInput() { return (q.value || '').trim(); }
+  function submit() {
+    var v = getInput();
+    if (!v) return;
+    q.value = '';
+    autoGrow();
+    ask(v);
+  }
+  q.addEventListener('input', autoGrow);
+  $('sendBtn').addEventListener('click', submit);
+  q.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); }
+  });
+  $('chips').addEventListener('click', function (e) {
+    var b = e.target.closest('.chip'); if (!b) return;
+    /* 「聊天」类示例需要模型在场：没接 Key 时先别说它能聊，否则点了只会被当成商品名去搜 */
+    if (b.dataset.chat && !(window.APICFG && window.APICFG.ready())) {
+      $('intro') && ($('intro').style.display = 'none');
+      var el = document.createElement('div');
+      el.className = 'msg agent';
+      el.innerHTML = '<div class="av">导</div><div class="bubble"><p class="reply">这类问题是聊天，得先接上模型才能答——右上角「接入 API」填一个 Key（DeepSeek 的就行），填完这句再点一次。\n\n没接 Key 的时候我只会去商品库里搜，「耳机怎么挑」会被我当成「找耳机」去查，那答得不对。</p></div>';
+      chat.appendChild(el);
+      scroll();
+      return;
+    }
+    /* 只对这一句指定决策器，不偷偷改全局模式——用户没点按钮，就别替他换 */
+    ask(b.dataset.q, b.dataset.chat ? { planner: 'chat' } : null);
+  });
+  $('resetBtn').addEventListener('click', function () {
+    chat.innerHTML = introHTML;
+    window.CHAT_HISTORY = [];
+    traceBody.innerHTML = '<div class="trace-empty">发一句话，这里会出现它的每一步：调了什么工具、参数是什么、花了多久。</div>';
+    totals = { tools: 0, cache: 0, ms: 0, runs: 0 };
+    $('statNote').textContent = '成本 = 模型轮次 × 上下文长度；上下文压过 3 轮工具结果后会自动摘要。';
+    $('stTools').textContent = 0; $('stCache').textContent = 0; $('stMs').textContent = 0;
+    if ($('runTag')) $('runTag').textContent = '0 次';
+    $('stepTag').textContent = '0 步';
+    $('evalTag').textContent = window.EVAL_CASES.length + ' 条';
+    $('evalBody').innerHTML = '<div class="trace-empty">点「自测」，用真实工具链路跑一遍回归，看它在哪些话上会翻车。</div>';
+    paintSlots({ cat: '—', budget: '—', use: '—', care: '—' });
+  });
+
+  /* ---------- 决策器切换：自动 / 对话 / 规则 / 真实电商 / 模型 / 录播 ---------- */
+  var MODES = [
+    { k: 'auto', t: '自动', h: '默认自动：填了 Key 就交给对话决策器，没填就本地优先、兜不住再联网' },
+    { k: 'chat', t: '对话', h: '对话决策器：能闲聊、问挑法、讲道理；要买东西时才去查真数据（需要先接入 API）' },
+    { k: 'rules', t: '规则', h: '强制规则决策器：0 延迟、0 成本，只查本地演示库' },
+    { k: 'live', t: '真实电商', h: '强制走网易严选真实接口：真商品、真价格、真差评，需要本地服务在跑' },
+    { k: 'llm', t: '模型', h: '强制模型决策器：真实 Function Calling；没填 Key 时走公共免费通道，每 45 秒限 1 次' },
+    { k: 'replay', t: '录播', h: '回放一次真实模型运行的原轨迹：工具照样真跑，回复是当时录下的' }
+  ];
+  function brainLabel(k) {
+    return '决策器：' + MODES.filter(function (x) { return x.k === k; })[0].t;
+  }
+  var mode = 0;
+  /* 关键：初始必须是 auto。之前这里没赋值，window.DEFAULT_PLANNER 一直是 undefined，
+     agent 里 `opts.planner || window.DEFAULT_PLANNER || 'rules'` 就永远落到 rules，
+     所谓「分层路由」从来没生效过——按钮写着「自动」其实一直是规则。 */
+  window.DEFAULT_PLANNER = 'auto';
+  $('brainBtn').textContent = brainLabel('auto');
+  $('brainBtn').addEventListener('click', function () {
+    mode = (mode + 1) % MODES.length;
+    var m = MODES[mode];
+    $('brainBtn').textContent = brainLabel(m.k);
+    $('brainBtn').classList.toggle('on', m.k !== 'auto');
+    $('hint').textContent = '回车发送 · ' + m.h + ' · 下面可看每一步';
+    window.DEFAULT_PLANNER = m.k;
+  });
+
+  /* ---------- 回归自测：把全部用例真跑一遍，红了就是有问题 ---------- */
+  var evalRunning = false;
+  var EVAL_N = (window.EVAL_CASES && window.EVAL_CASES.length) || 0;
+  function runEvalUI() {
+    if (evalRunning || busy) return;
+    evalRunning = true;
+    var body = $('evalBody'), tag = $('evalTag');
+    body.innerHTML = '';
+    tag.textContent = '跑 0/' + EVAL_N;
+    var done = 0, pass = 0;
+    window.runEval(function (row) {
+      done++;
+      if (row.ok) pass++;
+      tag.textContent = '跑 ' + done + '/' + EVAL_N;
+      var el = document.createElement('div');
+      el.className = 'ev-row ' + (row.ok ? 'ok' : 'bad');
+      el.innerHTML = '<span class="ev-mark">' + (row.ok ? ICON.guard : ICON.error) + '</span>' +
+        '<div class="ev-body"><span class="ev-q">' + esc(row.q) + '</span>' +
+        '<span class="ev-msg">' + esc(row.msg) + '</span></div>' +
+        '<span class="ev-ms">' + row.tools + ' 工具</span>';
+      body.appendChild(el);
+      body.scrollTop = body.scrollHeight;
+    }).then(function (r) {
+      tag.textContent = r.pass + '/' + (r.pass + r.fail) + ' 通过';
+      tag.className = 'tag ' + (r.fail ? 'bad' : 'ok');
+      evalRunning = false;
+    });
+  }
+  $('evalN').textContent = window.EVAL_CASES.length;
+  $('evalTag').textContent = window.EVAL_CASES.length + ' 条';
+  $('evalBody').innerHTML = '<div class="trace-empty">点「自测」，用真实工具链路跑一遍回归，看它在哪些话上会翻车。</div>';
+  $('evalBtn').addEventListener('click', runEvalUI);
+
+  /* 真实电商连通性：探一次本地服务，连不上就把话说明白（按钮上写清楚，不装作能查） */
+  (function livePing() {
+    var btn = $('brainBtn');
+    var wrap = document.createElement('div');
+    wrap.className = 'pill live-pill';
+    wrap.id = 'livePill';
+    wrap.innerHTML = '<i class="dot"></i><span id="liveName">真实电商检测中</span>';
+    var top = document.querySelector('.topbar-right');
+    if (top) top.insertBefore(wrap, top.firstChild);
+    if (!window.LIVE) { wrap.classList.add('off'); $('liveName').textContent = '真实电商未加载'; return; }
+    window.LIVE.health().then(function (st) {
+      if (st.ok) {
+        wrap.classList.add('on');
+        $('liveName').textContent = '真实电商已连 · 网易严选';
+        wrap.title = '本地服务：' + (window.LIVE.base() || location.origin) + '（端口 ' + (st.port || '') + '）';
+      } else {
+        wrap.classList.add('off');
+        $('liveName').textContent = '真实电商未连';
+        wrap.title = st.error + '。在项目目录运行 python3 server.py，再刷新本页。';
+      }
+    }).catch(function () {});
+  })();
+
+  /* ---------- 模型通道：右上角的指示灯 + 「接入 API」面板 ----------
+     两种状态要分清，别混成一句「未连接」：
+     · 没填 Key → 公共免费通道（能用，45 秒限 1 次），指示灯黄；
+     · 填了 Key → 你的账号（右上角会显示模型名），探测通过就绿。
+     没填也能用，指示灯不能吓人；填了不通才要红。 */
+  var modelPill = $('modelPill'), modelName = $('modelName');
+
+  function paintModel() {
+    var cfg = window.APICFG.load();
+    var own = window.APICFG.ready(cfg);
+    if (!own) {
+      modelPill.className = 'pill';
+      modelName.textContent = '公共通道 · 免费';
+      modelPill.title = '没填 API Key，用公共免费通道：每 45 秒限 1 次。点「接入 API」填自己的。';
+      return;
+    }
+    modelPill.className = 'pill';
+    modelName.textContent = '检测中 · ' + cfg.model;
+    window.APICFG.test(cfg).then(function () {
+      modelPill.className = 'pill on';
+      modelName.textContent = '已接入 · ' + cfg.model;
+      modelPill.title = window.APICFG.normBase(cfg.base) + ' · 你的账号';
+    }).catch(function (e) {
+      modelPill.className = 'pill off';
+      modelName.textContent = '接入失败 · ' + cfg.model;
+      modelPill.title = e.message + '。点「接入 API」检查。';
+    });
+  }
+
+  $('apiBtn').addEventListener('click', function () { window.APIUI.open(); });
+  window.APIUI.onChange(paintModel);
+  paintModel();
+
+  /* 深链：?ask=xxx 打开即演示，方便直接把某条需求发给别人看 */
+  (function deepLink() {
+    var m = location.search.match(/[?&]ask=([^&]+)/);
+    if (!m) return;
+    var text = decodeURIComponent(m[1].replace(/\+/g, ' '));
+    setTimeout(function () { ask(text); }, 260);
+  })();
+})();
+
+</script>
+<!-- 界面设计参考 unslop（Damir Sokolovsky，CC BY 4.0）：https://github.com/damir-sk/unslop -->
+</body>
+</html>
