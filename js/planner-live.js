@@ -221,7 +221,8 @@
             ? '，所以这次是去真实电商（网易严选）查的。线上版是静态托管，这份是 ' + snapAt.slice(0, 16).replace('T', ' ') + ' 抓取的真实商品快照，不是此刻的实时请求：'
             : '，所以这次是去真实电商（网易严选）查的，价格和评价都是此刻页面上的真货：';
           var txt = '本地演示库里没有「' + kw + '」' + srcLine +
-            '一共 ' + (res.total || items.length) + ' 条结果' +
+            (snapAt ? '快照里存了 ' + items.length + ' 条「' + kw + '」的结果'
+                    : '一共 ' + (res.total || items.length) + ' 条结果') +
             (budget != null ? '，其中 ' + inBudget.length + ' 件在你 ' + budget + ' 元预算内' : '') +
             '，最便宜的是「' + cheapest.title + '」' + money(cheapest.effective) + '。';
           if (overBudget) {
