@@ -195,7 +195,8 @@
     var out = { total: 0, items: [], ms: 0, snapshot: true, at: SNAP.at };
     if (!k) { out.miss = true; return out; }
     var items = (SNAP.searches[k].items || []).filter(function (x) { return x.title; });
-    out.total = SNAP.searches[k].total || items.length;
+    /* 快照只存了前 8 条，报总数就用实际条数，别让「共 78 条」和 8 张卡对不上 */
+    out.total = items.length;
     items.forEach(register);
     items = rerank(items, keyword);
     out.items = items.slice(0, size || 12);
