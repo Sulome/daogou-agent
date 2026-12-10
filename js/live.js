@@ -29,7 +29,8 @@
 
   var state = {
     checked: false,      /* 是否探测过 */
-    ok: false,           /* 本地服务是否可用 */
+    ok: false,           /* 数据源是否可用 */
+    mode: '',            /* live = 本地服务实时查；snapshot = 静态快照兜底 */
     error: '',
     provider: '',
     calls: 0,            /* 真实网络请求次数 */
@@ -46,7 +47,8 @@
   function candidates() {
     var list = [];
     if (window.LIVE_API) list.push(String(window.LIVE_API).replace(/\/+$/, ''));
-    if (location.protocol === 'http:' || location.protocol === 'https:') list.push('');
+    /* 只有 http 页面才试同源：https 页面（GitHub Pages）上没有 /api，试了只会多一条 404 */
+    if (location.protocol === 'http:') list.push('');
     for (var p = DEFAULT_PORT; p < DEFAULT_PORT + 20; p++) list.push('http://127.0.0.1:' + p);
     list.push('http://127.0.0.1:8799');
     list.push('http://localhost:' + DEFAULT_PORT);
@@ -169,10 +171,47 @@
     return (keep.length ? keep : scored).map(function (s) { return s.x; });
   }
 
+  /* ---------- 静态快照兜底 ----------
+     线上是纯静态托管（GitHub Pages），没有后端做 CORS 转发，浏览器直连不了严选。
+     所以打包时抓了一份快照：真商品、真价格、真评论，只是时间停在抓取那一刻。
+     页面上会明确标「快照」，不冒充实时。 */
+  var SNAP = window.LIVE_SNAPSHOT || null;
+
+  function snapKey(keyword) {
+    if (!SNAP || !SNAP.searches) return null;
+    var kws = Object.keys(SNAP.searches);
+    if (SNAP.searches[keyword]) return keyword;
+    /* 说法不一样时做一次模糊命中：'通勤降噪耳机' 能落到 '降噪耳机' */
+    var hit = kws.filter(function (k) { return keyword.indexOf(k) >= 0; })
+                 .sort(function (a, b) { return b.length - a.length; })[0];
+    if (hit) return hit;
+    hit = kws.filter(function (k) { return k.indexOf(keyword) >= 0; })
+             .sort(function (a, b) { return a.length - b.length; })[0];
+    return hit || null;
+  }
+
+  function snapSearch(keyword, size) {
+    var k = snapKey(keyword);
+    var out = { total: 0, items: [], ms: 0, snapshot: true, at: SNAP.at };
+    if (!k) { out.miss = true; return out; }
+    var items = (SNAP.searches[k].items || []).filter(function (x) { return x.title; });
+    out.total = SNAP.searches[k].total || items.length;
+    items.forEach(register);
+    items = rerank(items, keyword);
+    out.items = items.slice(0, size || 12);
+    state.hits += out.items.length;
+    return out;
+  }
+
   /* ---------- 真实检索 ---------- */
   function search(keyword, size) {
     var k = keyword + '|' + (size || 12);
     if (SEARCH_CACHE[k]) return Promise.resolve(SEARCH_CACHE[k]);
+    if (state.mode === 'snapshot') {
+      var so = snapSearch(keyword, size);
+      SEARCH_CACHE[k] = so;
+      return Promise.resolve(so);
+    }
     return getJSON('/api/search?keyword=' + encodeURIComponent(keyword) + '&size=' + (size || 12))
       .then(function (j) {
         var items = (j.items || []).filter(function (x) { return x.title; });
@@ -188,6 +227,21 @@
   /* ---------- 真实详情 + 真实评论（按低分排序，专拿「要注意」） ---------- */
   function detail(id) {
     if (DETAIL_CACHE[id]) return Promise.resolve(DETAIL_CACHE[id]);
+    if (state.mode === 'snapshot') {
+      var d = SNAP && SNAP.items && SNAP.items[id];
+      if (!d) return Promise.reject(new Error('快照里没有这件商品的详情'));
+      var sp = register(d.item || {});
+      var sc = (d.item && d.item.comments) || {};
+      sp.reviews = sc.total || 0;
+      sp.pros = sc.pros || [];
+      sp.cons = sc.cons || [];
+      sp.note = (sp.cons && sp.cons[0]) || null;
+      sp.tags = (sp.pros || []).slice(0, 2);
+      sp._ms = 0;
+      sp._snapshot = true;
+      DETAIL_CACHE[id] = sp;
+      return Promise.resolve(sp);
+    }
     return getJSON('/api/item?id=' + encodeURIComponent(id)).then(function (j) {
       var p = register(j.item || {});
       var c = (j.item && j.item.comments) || {};
@@ -216,13 +270,24 @@
       return fetch(b + '/api/health', { cache: 'no-store' }).then(function (r) { return r.json(); });
     }).then(function (j) {
       state.ok = !!(j && j.ok);
+      state.mode = state.ok ? 'live' : '';
       state.provider = (j && j.provider) || '';
       state.port = RESOLVED ? (RESOLVED.replace(/^.*:(\d+)$/, '$1') || '80')
         : (location.port || (location.protocol === 'https:' ? '443' : '80'));
       if (!state.ok) state.error = '服务返回异常';
       return state;
     }).catch(function (e) {
+      /* 本地服务不通：线上静态版就用打包时抓的快照，页面上标明不是实时 */
+      if (SNAP) {
+        state.ok = true;
+        state.mode = 'snapshot';
+        state.provider = SNAP.provider || '网易严选';
+        state.snapshotAt = SNAP.at;
+        state.error = '';
+        return state;
+      }
       state.ok = false;
+      state.mode = '';
       state.error = '本地服务没起来（' + (e && e.message ? e.message : '连接被拒绝') + '）';
       return state;
     });

@@ -271,12 +271,19 @@
         if (!kw) return { ok: false, error: '缺少搜索词' };
         var size = Math.max(1, Math.min(12, a.size || 8));
         return window.LIVE.search(kw, size).then(function (r) {
-          if (!r.items.length) return { ok: true, total: 0, truncated: false, items: [], source: 'yanxuan', note: '严选也没有搜到「' + kw + '」' };
-          return {
+          var snap = r.snapshot ? { snapshot: true, snapshotAt: r.at } : {};
+          if (!r.items.length) {
+            return Object.assign({
+              ok: true, total: 0, truncated: false, items: [], source: 'yanxuan',
+              note: r.miss ? '在线版用的是抓取快照，只覆盖常见品类；「' + kw + '」不在快照里，本地跑 server.py 可以实时查'
+                           : '严选也没有搜到「' + kw + '」'
+            }, snap);
+          }
+          return Object.assign({
             ok: true, total: r.total, truncated: r.items.length > size,
             source: 'yanxuan', networkMs: r.ms,
             items: r.items.slice(0, size).map(brief)
-          };
+          }, snap);
         }).catch(function (e) {
           return { ok: false, error: '真实电商接口没连上：' + e.message, hint: '本地服务没起来时，真实检索不可用；演示库仍然可用。' };
         });

@@ -339,6 +339,9 @@ b,strong{font-weight:600}
   .chat{scroll-behavior:auto}
 }
 
+/* 快照模式：能用但不是实时，用琥珀色和「已连」区分开 */
+.pill.snap .dot{background:#a67218;box-shadow:0 0 0 3px rgba(166,114,24,.12)}
+
 /* ── 窄屏 ───────────────────────────────────────────────── */
 @media (max-width:1080px){
   .shell{height:auto;min-height:100vh}

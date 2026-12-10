@@ -16,9 +16,14 @@
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]; }); }
   function yuan(n) { return '¥' + Number(n).toLocaleString('zh-CN'); }
 
+  /* 线上静态版没有后端，跑的是打包时抓的快照——标签上要说清，不冒充接口实时返回 */
+  function isSnap() {
+    return !!(window.LIVE && window.LIVE.state && window.LIVE.state.mode === 'snapshot');
+  }
+
   /* 品类名：真实商品没有本地品类，直接标「真实在售」 */
   function catName(p) {
-    if (p.cat === 'live') return '网易严选 · 真实在售';
+    if (p.cat === 'live') return '网易严选 · ' + (isSnap() ? '真实在售（快照）' : '真实在售');
     var c = CAT.categories.filter(function (x) { return x.key === p.cat; })[0];
     return c ? c.name : '其他';
   }
@@ -64,7 +69,7 @@
         '</div>' +
         '<div class="pcard-meta">' +
           metaHtml +
-          (p.cat === 'live' ? '<span class="live-flag">真实接口</span>' : '') +
+          (p.cat === 'live' ? '<span class="live-flag">' + (isSnap() ? '真实快照' : '真实接口') + '</span>' : '') +
         '</div>' +
         '<div class="why"><b>为什么是它</b><p>' + esc(pick.why) + '</p></div>' +
         '<div class="watch"><b>要注意</b><p>' + esc(pick.watch) + '</p></div>' +
@@ -412,7 +417,12 @@
     if (top) top.insertBefore(wrap, top.firstChild);
     if (!window.LIVE) { wrap.classList.add('off'); $('liveName').textContent = '真实电商未加载'; return; }
     window.LIVE.health().then(function (st) {
-      if (st.ok) {
+      if (st.ok && st.mode === 'snapshot') {
+        wrap.classList.add('snap');
+        $('liveName').textContent = '真实电商 · 快照';
+        wrap.title = '线上是静态托管，没有后端代理；这份是真商品的抓取快照（' + (st.snapshotAt || '') +
+                     '）。本地跑 python3 server.py 就是实时检索。';
+      } else if (st.ok) {
         wrap.classList.add('on');
         $('liveName').textContent = '真实电商已连 · 网易严选';
         wrap.title = '本地服务：' + (window.LIVE.base() || location.origin) + '（端口 ' + (st.port || '') + '）';

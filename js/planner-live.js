@@ -216,14 +216,19 @@
           });
 
           var cheapest = details.reduce(function (a, b) { return a.effective <= b.effective ? a : b; });
-          var txt = '本地演示库里没有「' + kw + '」，所以这次是去真实电商（网易严选）查的，价格和评价都是此刻页面上的真货：' +
+          var snapAt = window.LIVE && window.LIVE.state && window.LIVE.state.snapshotAt;
+          var srcLine = snapAt
+            ? '，所以这次是去真实电商（网易严选）查的。线上版是静态托管，这份是 ' + snapAt.slice(0, 16).replace('T', ' ') + ' 抓取的真实商品快照，不是此刻的实时请求：'
+            : '，所以这次是去真实电商（网易严选）查的，价格和评价都是此刻页面上的真货：';
+          var txt = '本地演示库里没有「' + kw + '」' + srcLine +
             '一共 ' + (res.total || items.length) + ' 条结果' +
             (budget != null ? '，其中 ' + inBudget.length + ' 件在你 ' + budget + ' 元预算内' : '') +
             '，最便宜的是「' + cheapest.title + '」' + money(cheapest.effective) + '。';
           if (overBudget) {
             txt += '说实话，预算内一件都没有，最便宜的也要 ' + money(pool[0].effective) + '，差 ' + Math.max(0, Math.round(pool[0].effective - budget)) + ' 元。我把最接近的几件放下面，你可以决定要不要加预算。';
           }
-          txt += '每件的推荐理由都摘自真实好评、并标了到手价，「要注意」是真实低分评价的原文——这部分是演示库给不了的东西。';
+          txt += '每件的推荐理由都摘自真实好评、并标了到手价，「要注意」是真实低分评价的原文——这部分是演示库给不了的东西。' +
+            (snapAt ? '想查此刻的价格，本地跑一下 server.py 就是实时的。' : '');
 
           return { reply: txt, picks: picks, needMore: '', meta: { intent: it, live: true } };
         });
