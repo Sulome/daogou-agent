@@ -95,7 +95,7 @@ b,strong{font-weight:600}
 /* ── 主体两栏 ───────────────────────────────────────────── */
 .stage{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 348px;min-height:0}
 .chat-col{display:flex;flex-direction:column;min-height:0;min-width:0}
-.chat{flex:1;display:flex;flex-direction:column;overflow-y:auto;padding:32px 36px 20px;scroll-behavior:smooth}
+.chat{flex:1;display:flex;flex-direction:column;overflow-y:auto;padding:32px 36px 20px;scroll-behavior:smooth;container-type:inline-size}
 /* 空态：开场块在可视区里居中，不留一条死白 */
 .intro{margin:auto 0;max-width:660px;animation:rise .4s var(--ease) both}
 .chat::-webkit-scrollbar{width:8px}
@@ -225,7 +225,7 @@ b,strong{font-weight:600}
 /* ── 输入区 ─────────────────────────────────────────────── */
 .composer{flex:0 0 auto;border-top:1px solid var(--rule);padding:14px 36px 20px}
 .chips{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
-.chip{
+.chip{flex:0 0 auto;
   height:28px;display:inline-flex;align-items:center;padding:0 10px;flex:0 0 auto;
   font-size:11.5px;color:var(--ink-2);border:1px solid var(--rule);border-radius:6px;background:transparent;
   white-space:nowrap;transition:color .16s var(--ease),border-color .16s var(--ease),background-color .16s var(--ease);
@@ -234,8 +234,8 @@ b,strong{font-weight:600}
 .chip:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .chip.live{color:var(--accent);border-color:rgba(47,77,107,.35)}
 .chip.live:hover{background:var(--accent-soft)}
-.chip.chat{color:var(--ink-2);border-style:dashed}
-.chip.chat:hover{color:var(--ink);border-style:solid}
+.chip.chatq{color:var(--ink-2);border-style:dashed}
+.chip.chatq:hover{color:var(--ink);border-style:solid}
 .input-row{display:flex;gap:8px;align-items:flex-end}
 #q{
   flex:1;min-height:48px;max-height:140px;background:var(--card);border:1px solid var(--rule);border-radius:var(--r-ctrl);
@@ -486,6 +486,103 @@ body.sheet-lock{overflow:hidden}
 }
 .linkbtn:hover{color:#22394f}
 
+/* ── 首屏那张「桌面」：三张纸 ────────────────────────────────
+   需求单（前）→ 比价单（右）→ 差评原文（下），错开一点点、各有阴影，
+   纸上写的是演示库里的真商品和真差评。第一句话发出去时整叠收走。 */
+.intro{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:center;gap:28px;
+  max-width:none;margin:auto 0;
+  transition:opacity .26s var(--ease),transform .26s var(--ease);
+}
+.intro-copy{min-width:0;max-width:410px}
+.intro.gone{opacity:0;transform:translateY(-12px) scale(.99);pointer-events:none}
+
+.stack{position:relative;width:590px;height:506px;justify-self:end;flex:0 0 auto}
+.sheet{
+  position:absolute;background:var(--card);
+  border:1px solid rgba(34,30,24,.09);border-radius:3px;
+  padding:24px 26px;
+  box-shadow:0 1px 1px rgba(70,56,32,.05),0 12px 28px -16px rgba(70,56,32,.30),0 36px 60px -44px rgba(70,56,32,.32);
+  background-image:
+    linear-gradient(112deg,rgba(255,255,255,.55),rgba(255,255,255,0) 42%),
+    radial-gradient(120% 90% at 88% 106%,rgba(120,98,62,.07),rgba(120,98,62,0) 55%);
+}
+.sheet::after{
+  content:"";position:absolute;inset:0;border-radius:3px;pointer-events:none;opacity:.5;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='120' height='120' filter='url(%23n)' opacity='.14'/></svg>");
+  background-size:120px 120px;mix-blend-mode:multiply;
+}
+.sheet.bill{width:270px;height:226px;left:320px;top:58px;transform:rotate(2.1deg);z-index:2}
+.sheet.quote{width:300px;height:176px;left:12px;top:318px;transform:rotate(-2.6deg);z-index:1}
+.sheet.form{width:340px;height:306px;left:0;top:0;transform:rotate(-1.3deg);z-index:3}
+.desk{z-index:0}
+
+.sheet-hd{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:12px}
+.sheet-hd .k{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;color:var(--ink-3);text-transform:uppercase}
+.sheet-hd .no{font-family:var(--mono);font-size:10.5px;color:var(--ink-3)}
+.sheet-meta{margin-top:12px;font-family:var(--mono);font-size:10.5px;color:var(--ink-3)}
+
+.field{display:flex;align-items:baseline;gap:10px;padding:7px 0;border-bottom:1px dashed rgba(210,200,180,.85);font-size:13px}
+.field.last{border-bottom:0}
+.field .lab{width:32px;flex:0 0 32px;color:var(--ink-3);font-size:11.5px}
+.field .val{color:var(--ink);font-weight:500}
+.opts{display:flex;gap:12px;flex-wrap:wrap}
+.opt{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--ink-2)}
+.opt.on{color:var(--ink);font-weight:500}
+.box{width:11px;height:11px;border:1px solid rgba(34,30,24,.45);border-radius:2px;display:inline-block;position:relative;flex:0 0 11px;transform:translateY(1px)}
+.box.on{background:var(--ink);border-color:var(--ink)}
+.box.on::after{content:"";position:absolute;left:2.5px;top:.5px;width:4px;height:7px;border:1.5px solid #fffdf8;border-top:0;border-left:0;transform:rotate(40deg)}
+
+.stamp{
+  position:absolute;right:22px;bottom:20px;width:80px;height:80px;border:1.6px solid var(--bad);border-radius:50%;
+  color:var(--bad);display:grid;place-items:center;transform:rotate(-13deg);opacity:.7;
+  font-size:11.5px;font-weight:600;letter-spacing:2px;line-height:1.5;text-align:center;
+}
+.stamp::before{content:"";position:absolute;inset:5px;border:1px solid var(--bad);border-radius:50%;opacity:.5}
+
+.row{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:baseline;padding:8px 0;border-bottom:1px solid rgba(227,220,204,.9);font-size:12px}
+.row .nm{color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .pr{font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--ink)}
+.row.pick .nm{color:var(--ink);font-weight:500}
+.row.pick .pr{font-weight:600}
+.row.pick{position:relative}
+.row.pick::after{content:"";position:absolute;left:0;right:0;bottom:3px;height:6px;background:rgba(47,77,107,.14);border-radius:1px;z-index:0}
+.row>*{position:relative;z-index:1}
+
+.q{font-size:12.5px;line-height:1.85;color:var(--ink-2)}
+.q2{margin-top:6px;color:var(--ink-3);font-size:11.5px}
+.q mark{background:linear-gradient(transparent 60%,rgba(47,77,107,.16) 60%);color:inherit}
+
+.clip{position:absolute;left:44px;top:-16px;width:22px;height:50px;z-index:4;color:#9a9282;transform:rotate(6deg);filter:drop-shadow(0 2px 2px rgba(60,50,30,.18))}
+.desk{position:absolute;left:20px;right:-30px;bottom:-10px;height:150px;z-index:0;
+  background:radial-gradient(48% 58% at 52% 42%,rgba(96,78,48,.20),rgba(96,78,48,0) 72%);filter:blur(8px)}
+
+/* 宽度不够就先撤掉后面两张，只留需求单；再窄就把纸堆挪到文案下面。
+   用容器查询量的是对话列自己的宽度，不跟视口走——右边小票栏在 1080 以下会折到下面，
+   视口一样的宽度，对话列其实不一样宽。 */
+@container (max-width:1016px){
+  .sheet.bill,.sheet.quote{display:none}
+  .stack{width:340px;height:306px;justify-self:start}
+  .sheet.form{width:340px;height:306px}
+  .clip{left:34px}
+}
+@container (max-width:660px){
+  .intro{grid-template-columns:1fr;gap:22px}
+  .stack{justify-self:start;width:340px;height:306px;margin-top:8px}
+}
+@container (max-width:520px){
+  .stack{max-width:none;width:100%;height:auto;margin-top:6px}
+  .sheet.form{position:relative;left:auto;top:auto;width:100%;height:auto;transform:none;padding:18px 16px 58px;border-radius:8px}
+  .clip,.desk{display:none}
+}
+@media (max-width:680px){
+  .stamp{width:64px;height:64px;font-size:10px;right:12px;bottom:12px}
+  /* 手机上这段说明和纸上的字段说的是同一件事，先让位给需求单和输入框 */
+  .intro-note{display:none}
+}
+
 </style>
 </head>
 <body>
@@ -518,16 +615,60 @@ body.sheet-lock{overflow:hidden}
     <section class="chat-col">
       <div class="chat empty" id="chat">
         <div class="intro" id="intro">
-          <h1>有话直说，<br>该查的时候它自己去查。</h1>
-          <p class="intro-sub">能聊、能问、能给建议；真要买东西时，价格和差评都去真实数据里查。本地演示库 30 件，加联网查到的真实在售。</p>
-          <div class="intro-grid">
-            <div class="intro-item"><b>01</b><span>自己判断这句是聊天还是要查商品</span></div>
-            <div class="intro-item"><b>02</b><span>价格一律走算价工具，不许心算</span></div>
-            <div class="intro-item"><b>03</b><span>推荐前必须看差评，必须交代风险</span></div>
+          <div class="intro-copy">
+            <h1>有话直说，<br>该查的时候它自己去查。</h1>
+            <p class="intro-sub">能聊、能问、能给建议；真要买东西时，价格和差评都去真实数据里查。本地演示库 30 件，加联网查到的真实在售。</p>
+            <div class="intro-grid">
+              <div class="intro-item"><b>01</b><span>自己判断这句是聊天还是要查商品</span></div>
+              <div class="intro-item"><b>02</b><span>价格一律走算价工具，不许心算</span></div>
+              <div class="intro-item"><b>03</b><span>推荐前必须看差评，必须交代风险</span></div>
+            </div>
+            <div class="intro-note">
+              <b>这套东西想证明什么</b>
+              <span>接入自己的 API Key 后，<em>对话决策器</em>会先判断你这句话是聊天还是要买东西：闲聊、问挑法、讲道理直接用模型答，不查库；要推荐、要比价才走真实 Function Calling 去查。没接 Key 时退回<em>规则决策器</em>——常见导购需求它 0 延迟 0 成本就能覆盖，绕弯子的说法再升级给模型；再兜不住就转<em>真实电商</em>查严选在售的货。所有决策器共用同一套工具、同一套校验、同一份运行轨迹，右上角可以随时切换并排比较。</span>
+            </div>
           </div>
-          <div class="intro-note">
-            <b>这套东西想证明什么</b>
-            <span>接入自己的 API Key 后，<em>对话决策器</em>会先判断你这句话是聊天还是要买东西：闲聊、问挑法、讲道理直接用模型答，不查库；要推荐、要比价才走真实 Function Calling 去查。没接 Key 时退回<em>规则决策器</em>——常见导购需求它 0 延迟 0 成本就能覆盖，绕弯子的说法再升级给模型；再兜不住就转<em>真实电商</em>查严选在售的货。所有决策器共用同一套工具、同一套校验、同一份运行轨迹，右上角可以随时切换并排比较。还有<em>录播</em>：把一次真实模型运行存下来离线重演，现场网络不稳时用它讲，界面上会明确标出不是实时请求。</span>
+
+          <!-- 首屏的那张「桌面」：需求单 → 比价单 → 差评原文，三张纸讲同一件事的三个环节。
+               纯 CSS 画的，不用图片；第一句话发出去时整叠纸收走（见 .intro.gone）。 -->
+          <div class="stack" id="stack">
+            <div class="desk" aria-hidden="true"></div>
+            <svg class="clip" viewBox="0 0 40 88" aria-hidden="true"><path d="M13 60V18a10 10 0 0 1 20 0v50a15 15 0 0 1-30 0V26" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/></svg>
+
+            <article class="sheet bill" aria-label="比价单：三款耳机和到手价">
+              <div class="sheet-hd"><span class="k">比价单</span><span class="no">03 款</span></div>
+              <div class="row pick"><span class="nm">声谷 Air S2 真无线降噪</span><span class="pr">¥439</span></div>
+              <div class="row"><span class="nm">声谷 Buds Lite 半入耳</span><span class="pr">¥199</span></div>
+              <div class="row"><span class="nm">听岳 QC45 头戴式</span><span class="pr">¥1,149</span></div>
+              <div class="sheet-meta">到手价 · 已核券</div>
+            </article>
+
+            <article class="sheet quote" aria-label="差评原文">
+              <div class="sheet-hd"><span class="k">差评原文</span><span class="no">4.6 分</span></div>
+              <p class="q">「耳塞偏硬，<mark>戴两小时有点胀</mark>。」</p>
+              <p class="q q2">「不支持无线充电。」</p>
+            </article>
+
+            <article class="sheet form" aria-label="需求单：品类、预算、场景与在意的点">
+              <div class="sheet-hd"><span class="k">需求单</span><span class="no">NO. 0124</span></div>
+              <div class="field"><span class="lab">品类</span><span class="val">降噪耳机</span></div>
+              <div class="field"><span class="lab">预算</span><span class="val">800 元以内</span></div>
+              <div class="field"><span class="lab">场景</span>
+                <span class="opts">
+                  <span class="opt on"><i class="box on"></i>通勤地铁</span>
+                  <span class="opt"><i class="box"></i>办公室</span>
+                  <span class="opt"><i class="box"></i>跑步</span>
+                </span>
+              </div>
+              <div class="field last"><span class="lab">在意</span>
+                <span class="opts">
+                  <span class="opt on"><i class="box on"></i>降噪</span>
+                  <span class="opt"><i class="box"></i>音质</span>
+                  <span class="opt"><i class="box"></i>续航</span>
+                </span>
+              </div>
+              <div class="stamp">已受理</div>
+            </article>
           </div>
         </div>
       </div>
@@ -540,8 +681,8 @@ body.sheet-lock{overflow:hidden}
           <button class="chip" data-q="P21 和 P22 哪个更划算，我要买来看电影存片">P21 还是 P22</button>
           <button class="chip" data-q="我最近老是睡不好，想买点能让我晚上安静点的东西，三百块左右吧">口语：睡不好求推荐</button>
           <button class="chip live" data-q="想买个空气炸锅，三四百的，家里两个人用">真实电商：空气炸锅</button>
-          <button class="chip chat" data-chat="1" data-q="耳机到底该怎么挑？我主要在通勤地铁上用">聊天：耳机怎么挑</button>
-          <button class="chip chat" data-chat="1" data-q="预算五百，想给爸妈买个东西，你觉得买什么类型比较合适">聊天：送爸妈买什么</button>
+          <button class="chip chatq" data-chat="1" data-q="耳机到底该怎么挑？我主要在通勤地铁上用">聊天：耳机怎么挑</button>
+          <button class="chip chatq" data-chat="1" data-q="预算五百，想给爸妈买个东西，你觉得买什么类型比较合适">聊天：送爸妈买什么</button>
         </div>
         <div class="input-row">
           <textarea id="q" rows="1" placeholder="想买什么？拿不定主意也可以直接问" autocomplete="off"></textarea>
@@ -4027,7 +4168,10 @@ window.runEval = function (onRow) {
     return el;
   }
 
-  function scroll() { chat.scrollTop = chat.scrollHeight; }
+  /* 首屏那叠纸收走时，先别急着滚到底：纸还在占位置，一滚就把这 280ms 的动效甩出屏幕了。
+     等收完再滚一次，看到的是「纸被拿走、内容顶上来」。 */
+  var collapsing = false;
+  function scroll() { if (collapsing) return; chat.scrollTop = chat.scrollHeight; }
 
   /* ---------- 轨迹 ---------- */
   /* 图标全部换成同一套线性 SVG：原来这里是 ◌ ⚙ ⧉ ⌁ ✓ ↻ ✕ 这些字符，
@@ -4093,11 +4237,26 @@ window.runEval = function (onRow) {
      把上一轮的库存和价格喂给模型反而是隐患（用户会问「那这个还有货吗」）。 */
   window.CHAT_HISTORY = window.CHAT_HISTORY || [];
 
+  /* 首屏那叠纸：先播收起的动效，再让它退出布局。
+     直接用 display:none 会把动效吃掉；也不在重置时手写恢复，重置走的是整块 innerHTML 还原。 */
+  function hideIntro() {
+    var el = $('intro');
+    if (!el || el.classList.contains('gone')) return;
+    el.classList.add('gone');
+    collapsing = true;
+    setTimeout(function () {
+      if (!el.classList.contains('gone')) { collapsing = false; return; }
+      el.style.display = 'none';
+      collapsing = false;
+      scroll();
+    }, 280);
+  }
+
   function ask(text, opts) {
     if (busy || !text.trim()) return;
     busy = true;
     $('sendBtn').disabled = true;
-    $('intro') && ($('intro').style.display = 'none');
+    hideIntro();
     traceBody.innerHTML = '';
     paintSlots(parseSlots(text));
     addUser(text);
@@ -4246,7 +4405,7 @@ window.runEval = function (onRow) {
     var b = e.target.closest('.chip'); if (!b) return;
     /* 「聊天」类示例需要模型在场：没接 Key 时先别说它能聊，否则点了只会被当成商品名去搜 */
     if (b.dataset.chat && !(window.APICFG && window.APICFG.ready())) {
-      $('intro') && ($('intro').style.display = 'none');
+      hideIntro();
       var el = document.createElement('div');
       el.className = 'msg agent';
       el.innerHTML = '<div class="av">导</div><div class="bubble"><p class="reply">这类问题是聊天，得先接上模型才能答——右上角「接入 API」填一个 Key（DeepSeek 的就行），填完这句再点一次。\n\n没接 Key 的时候我只会去商品库里搜，「耳机怎么挑」会被我当成「找耳机」去查，那答得不对。</p></div>';

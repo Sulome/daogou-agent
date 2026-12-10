@@ -88,7 +88,7 @@ b,strong{font-weight:600}
 /* ── 主体两栏 ───────────────────────────────────────────── */
 .stage{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 348px;min-height:0}
 .chat-col{display:flex;flex-direction:column;min-height:0;min-width:0}
-.chat{flex:1;display:flex;flex-direction:column;overflow-y:auto;padding:32px 36px 20px;scroll-behavior:smooth}
+.chat{flex:1;display:flex;flex-direction:column;overflow-y:auto;padding:32px 36px 20px;scroll-behavior:smooth;container-type:inline-size}
 /* 空态：开场块在可视区里居中，不留一条死白 */
 .intro{margin:auto 0;max-width:660px;animation:rise .4s var(--ease) both}
 .chat::-webkit-scrollbar{width:8px}
@@ -218,7 +218,7 @@ b,strong{font-weight:600}
 /* ── 输入区 ─────────────────────────────────────────────── */
 .composer{flex:0 0 auto;border-top:1px solid var(--rule);padding:14px 36px 20px}
 .chips{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
-.chip{
+.chip{flex:0 0 auto;
   height:28px;display:inline-flex;align-items:center;padding:0 10px;flex:0 0 auto;
   font-size:11.5px;color:var(--ink-2);border:1px solid var(--rule);border-radius:6px;background:transparent;
   white-space:nowrap;transition:color .16s var(--ease),border-color .16s var(--ease),background-color .16s var(--ease);
@@ -227,8 +227,8 @@ b,strong{font-weight:600}
 .chip:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .chip.live{color:var(--accent);border-color:rgba(47,77,107,.35)}
 .chip.live:hover{background:var(--accent-soft)}
-.chip.chat{color:var(--ink-2);border-style:dashed}
-.chip.chat:hover{color:var(--ink);border-style:solid}
+.chip.chatq{color:var(--ink-2);border-style:dashed}
+.chip.chatq:hover{color:var(--ink);border-style:solid}
 .input-row{display:flex;gap:8px;align-items:flex-end}
 #q{
   flex:1;min-height:48px;max-height:140px;background:var(--card);border:1px solid var(--rule);border-radius:var(--r-ctrl);
@@ -478,3 +478,100 @@ body.sheet-lock{overflow:hidden}
   text-underline-offset:2px;text-decoration-thickness:1px;
 }
 .linkbtn:hover{color:#22394f}
+
+/* ── 首屏那张「桌面」：三张纸 ────────────────────────────────
+   需求单（前）→ 比价单（右）→ 差评原文（下），错开一点点、各有阴影，
+   纸上写的是演示库里的真商品和真差评。第一句话发出去时整叠收走。 */
+.intro{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:center;gap:28px;
+  max-width:none;margin:auto 0;
+  transition:opacity .26s var(--ease),transform .26s var(--ease);
+}
+.intro-copy{min-width:0;max-width:410px}
+.intro.gone{opacity:0;transform:translateY(-12px) scale(.99);pointer-events:none}
+
+.stack{position:relative;width:590px;height:506px;justify-self:end;flex:0 0 auto}
+.sheet{
+  position:absolute;background:var(--card);
+  border:1px solid rgba(34,30,24,.09);border-radius:3px;
+  padding:24px 26px;
+  box-shadow:0 1px 1px rgba(70,56,32,.05),0 12px 28px -16px rgba(70,56,32,.30),0 36px 60px -44px rgba(70,56,32,.32);
+  background-image:
+    linear-gradient(112deg,rgba(255,255,255,.55),rgba(255,255,255,0) 42%),
+    radial-gradient(120% 90% at 88% 106%,rgba(120,98,62,.07),rgba(120,98,62,0) 55%);
+}
+.sheet::after{
+  content:"";position:absolute;inset:0;border-radius:3px;pointer-events:none;opacity:.5;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='120' height='120' filter='url(%23n)' opacity='.14'/></svg>");
+  background-size:120px 120px;mix-blend-mode:multiply;
+}
+.sheet.bill{width:270px;height:226px;left:320px;top:58px;transform:rotate(2.1deg);z-index:2}
+.sheet.quote{width:300px;height:176px;left:12px;top:318px;transform:rotate(-2.6deg);z-index:1}
+.sheet.form{width:340px;height:306px;left:0;top:0;transform:rotate(-1.3deg);z-index:3}
+.desk{z-index:0}
+
+.sheet-hd{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:12px}
+.sheet-hd .k{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;color:var(--ink-3);text-transform:uppercase}
+.sheet-hd .no{font-family:var(--mono);font-size:10.5px;color:var(--ink-3)}
+.sheet-meta{margin-top:12px;font-family:var(--mono);font-size:10.5px;color:var(--ink-3)}
+
+.field{display:flex;align-items:baseline;gap:10px;padding:7px 0;border-bottom:1px dashed rgba(210,200,180,.85);font-size:13px}
+.field.last{border-bottom:0}
+.field .lab{width:32px;flex:0 0 32px;color:var(--ink-3);font-size:11.5px}
+.field .val{color:var(--ink);font-weight:500}
+.opts{display:flex;gap:12px;flex-wrap:wrap}
+.opt{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--ink-2)}
+.opt.on{color:var(--ink);font-weight:500}
+.box{width:11px;height:11px;border:1px solid rgba(34,30,24,.45);border-radius:2px;display:inline-block;position:relative;flex:0 0 11px;transform:translateY(1px)}
+.box.on{background:var(--ink);border-color:var(--ink)}
+.box.on::after{content:"";position:absolute;left:2.5px;top:.5px;width:4px;height:7px;border:1.5px solid #fffdf8;border-top:0;border-left:0;transform:rotate(40deg)}
+
+.stamp{
+  position:absolute;right:22px;bottom:20px;width:80px;height:80px;border:1.6px solid var(--bad);border-radius:50%;
+  color:var(--bad);display:grid;place-items:center;transform:rotate(-13deg);opacity:.7;
+  font-size:11.5px;font-weight:600;letter-spacing:2px;line-height:1.5;text-align:center;
+}
+.stamp::before{content:"";position:absolute;inset:5px;border:1px solid var(--bad);border-radius:50%;opacity:.5}
+
+.row{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:baseline;padding:8px 0;border-bottom:1px solid rgba(227,220,204,.9);font-size:12px}
+.row .nm{color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .pr{font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--ink)}
+.row.pick .nm{color:var(--ink);font-weight:500}
+.row.pick .pr{font-weight:600}
+.row.pick{position:relative}
+.row.pick::after{content:"";position:absolute;left:0;right:0;bottom:3px;height:6px;background:rgba(47,77,107,.14);border-radius:1px;z-index:0}
+.row>*{position:relative;z-index:1}
+
+.q{font-size:12.5px;line-height:1.85;color:var(--ink-2)}
+.q2{margin-top:6px;color:var(--ink-3);font-size:11.5px}
+.q mark{background:linear-gradient(transparent 60%,rgba(47,77,107,.16) 60%);color:inherit}
+
+.clip{position:absolute;left:44px;top:-16px;width:22px;height:50px;z-index:4;color:#9a9282;transform:rotate(6deg);filter:drop-shadow(0 2px 2px rgba(60,50,30,.18))}
+.desk{position:absolute;left:20px;right:-30px;bottom:-10px;height:150px;z-index:0;
+  background:radial-gradient(48% 58% at 52% 42%,rgba(96,78,48,.20),rgba(96,78,48,0) 72%);filter:blur(8px)}
+
+/* 宽度不够就先撤掉后面两张，只留需求单；再窄就把纸堆挪到文案下面。
+   用容器查询量的是对话列自己的宽度，不跟视口走——右边小票栏在 1080 以下会折到下面，
+   视口一样的宽度，对话列其实不一样宽。 */
+@container (max-width:1016px){
+  .sheet.bill,.sheet.quote{display:none}
+  .stack{width:340px;height:306px;justify-self:start}
+  .sheet.form{width:340px;height:306px}
+  .clip{left:34px}
+}
+@container (max-width:660px){
+  .intro{grid-template-columns:1fr;gap:22px}
+  .stack{justify-self:start;width:340px;height:306px;margin-top:8px}
+}
+@container (max-width:520px){
+  .stack{max-width:none;width:100%;height:auto;margin-top:6px}
+  .sheet.form{position:relative;left:auto;top:auto;width:100%;height:auto;transform:none;padding:18px 16px 58px;border-radius:8px}
+  .clip,.desk{display:none}
+}
+@media (max-width:680px){
+  .stamp{width:64px;height:64px;font-size:10px;right:12px;bottom:12px}
+  /* 手机上这段说明和纸上的字段说的是同一件事，先让位给需求单和输入框 */
+  .intro-note{display:none}
+}

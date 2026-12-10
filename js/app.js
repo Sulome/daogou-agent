@@ -102,7 +102,10 @@
     return el;
   }
 
-  function scroll() { chat.scrollTop = chat.scrollHeight; }
+  /* 首屏那叠纸收走时，先别急着滚到底：纸还在占位置，一滚就把这 280ms 的动效甩出屏幕了。
+     等收完再滚一次，看到的是「纸被拿走、内容顶上来」。 */
+  var collapsing = false;
+  function scroll() { if (collapsing) return; chat.scrollTop = chat.scrollHeight; }
 
   /* ---------- 轨迹 ---------- */
   /* 图标全部换成同一套线性 SVG：原来这里是 ◌ ⚙ ⧉ ⌁ ✓ ↻ ✕ 这些字符，
@@ -168,11 +171,26 @@
      把上一轮的库存和价格喂给模型反而是隐患（用户会问「那这个还有货吗」）。 */
   window.CHAT_HISTORY = window.CHAT_HISTORY || [];
 
+  /* 首屏那叠纸：先播收起的动效，再让它退出布局。
+     直接用 display:none 会把动效吃掉；也不在重置时手写恢复，重置走的是整块 innerHTML 还原。 */
+  function hideIntro() {
+    var el = $('intro');
+    if (!el || el.classList.contains('gone')) return;
+    el.classList.add('gone');
+    collapsing = true;
+    setTimeout(function () {
+      if (!el.classList.contains('gone')) { collapsing = false; return; }
+      el.style.display = 'none';
+      collapsing = false;
+      scroll();
+    }, 280);
+  }
+
   function ask(text, opts) {
     if (busy || !text.trim()) return;
     busy = true;
     $('sendBtn').disabled = true;
-    $('intro') && ($('intro').style.display = 'none');
+    hideIntro();
     traceBody.innerHTML = '';
     paintSlots(parseSlots(text));
     addUser(text);
@@ -321,7 +339,7 @@
     var b = e.target.closest('.chip'); if (!b) return;
     /* 「聊天」类示例需要模型在场：没接 Key 时先别说它能聊，否则点了只会被当成商品名去搜 */
     if (b.dataset.chat && !(window.APICFG && window.APICFG.ready())) {
-      $('intro') && ($('intro').style.display = 'none');
+      hideIntro();
       var el = document.createElement('div');
       el.className = 'msg agent';
       el.innerHTML = '<div class="av">导</div><div class="bubble"><p class="reply">这类问题是聊天，得先接上模型才能答——右上角「接入 API」填一个 Key（DeepSeek 的就行），填完这句再点一次。\n\n没接 Key 的时候我只会去商品库里搜，「耳机怎么挑」会被我当成「找耳机」去查，那答得不对。</p></div>';
